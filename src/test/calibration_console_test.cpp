@@ -1,0 +1,200 @@
+// Compile the production console with virtual USB, clock, NVS, and task adapters.
+#include "application/calibration_console/calibration_console.h"
+#include "application/display_manager/display_manager.h"
+#include "application/scheduler/scheduler.h"
+#include "application/app.h"
+#include "application/pump_manager/pump_manager.h"
+#include "application/sensor_manager/sensor_manager.h"
+#include "sdk.h"
+#include <stdexcept>
+#include <iostream>
+namespace
+{
+std::array<float, 3> outputs{};
+bool write_ok = true;
+int starts = 0;
+int samples = 0, ph_updates = 0, ec_updates = 0;
+// Include the failed expression when a serial sequence produces an unexpected result.
+#define REQUIRE(condition)                                                                                     \
+    do {                                                                                                       \
+        if (!(condition))                                                                                      \
+            throw std::runtime_error(#condition);                                                              \
+    } while (false)
+void send(const char* text)
+{
+    fake::input = text;
+    app::calibration_console::poll_input();
+}
+} // namespace
+namespace app::scheduler
+{
+std::uint64_t uptime_ms() { return fake::now / 1000; }
+void wait_for_next_tick(int ms) { fake::now += ms * 1000LL; }
+} // namespace app::scheduler
+namespace app::display_manager
+{
+bool init(const system_config::DisplayConfig&, const system_config::SensorConfig&) { return false; }
+bool update(const sensor_data::Record&, std::uint64_t, const char*, const char*) { return false; }
+} // namespace app::display_manager
+namespace app::pump_manager
+{
+bool init() { return true; }
+bool operating_duties_ready() { return true; }
+bool start_all() { throw std::runtime_error("unexpected automatic pump start"); }
+bool is_ready() { return true; }
+bool stop_all()
+{
+    outputs.fill(0);
+    return write_ok;
+}
+bool set_manual_duty(Pump pump, float duty)
+{
+    if (!write_ok)
+        return false;
+    if (duty > 0)
+        ++starts;
+    outputs[static_cast<unsigned>(pump)] = duty;
+    return true;
+}
+} // namespace app::pump_manager
+namespace app::sensor_manager
+{
+bool init(const system_config::SensorConfig&, const system_config::DisplayConfig&) { return true; }
+sensor_data::Snapshot sample()
+{
+    ++samples;
+    return {};
+}
+bool set_ph_calibration(const system_config::PhCalibration&)
+{
+    ++ph_updates;
+    return true;
+}
+bool set_ec_calibration(const system_config::EcCalibration&)
+{
+    ++ec_updates;
+    return true;
+}
+} // namespace app::sensor_manager
+// Exercise real command dispatch without invoking the infinite FreeRTOS task loop.
+int main(int argc, char** argv)
+{
+    try {
+        REQUIRE(argc == 2);
+        using namespace app::calibration_console;
+        app::init();
+        poll_input(); // Establish a new USB session and flush stale RX.
+        const std::string scenario = argv[1];
+        if (scenario == "timers") {
+            send("pump inlet 90 1\npump outlet1 65 2\npump outlet2 42 3\n");
+            REQUIRE(outputs[0] == 90 && outputs[1] == 65 && outputs[2] == 42);
+            // No monitoring poll: a stuck TFT/sensor cannot prevent these ticks.
+            fake::now = 1000000;
+            poll_input();
+            REQUIRE(outputs[0] == 0 && outputs[1] == 65);
+            fake::now = 2000000;
+            poll_input();
+            REQUIRE(outputs[1] == 0 && outputs[2] == 42);
+            fake::now = 3000000;
+            poll_input();
+            REQUIRE(outputs[2] == 0);
+        } else if (scenario == "stop") {
+            send("pump inlet 90 10\npump outlet1 65 10\n");
+            send("pump inlet stop\n");
+            REQUIRE(outputs[0] == 0 && outputs[1] == 65);
+            send("pump inlet 90 10\n!pump inlet 90 10\n");
+            REQUIRE(outputs[1] == 0 && outputs[0] == 0 && starts == 2);
+        } else if (scenario == "fsm_stop") {
+            send("pump inlet 90 60\n");
+            REQUIRE(busy());
+            REQUIRE(app::command(app::state_machine::Event::Stop));
+            REQUIRE(!busy() && outputs[0] == 0);
+            send("cal read\n");
+            poll();
+            REQUIRE(samples == 1);
+        } else if (scenario == "disconnect") {
+            send("pump outlet1 65 10\npump inlet 90 ");
+            fake::connected = false;
+            poll_input();
+            REQUIRE(outputs[1] == 0);
+            fake::connected = true;
+            fake::input = "5\n";
+            poll_input();
+            send("5\n");
+            REQUIRE(outputs[0] == 0);
+        } else if (scenario == "expiry") {
+            send("pump inlet 90 ");
+            fake::now = 5000000;
+            send("5\n");
+            REQUIRE(outputs[0] == 0);
+            send("pump inlet 90 1\n");
+            REQUIRE(outputs[0] == 90);
+        } else if (scenario == "invalid") {
+            send("pump inlet nan 1\npump inlet 101 1\npump inlet 90 0\n");
+            REQUIRE(outputs[0] == 0);
+            send("pump inlet 90 1\n");
+            fake::now = 500000;
+            send("pump inlet 90 60\n");
+            fake::now = 1000000;
+            poll_input();
+            REQUIRE(outputs[0] == 0);
+        } else if (scenario == "calibration") {
+            send("cal ph 1500 2032\n");
+            REQUIRE(ph_updates == 0 && busy());
+            send("pump inlet 90 1\n");
+            REQUIRE(outputs[0] == 0);
+            poll();
+            REQUIRE(ph_updates == 1 && !busy() && fake::records.count("ph_v1"));
+            init();
+            REQUIRE(ph_updates == 2); // Restore persisted values.
+        } else if (scenario == "queue_wait") {
+            poll(1000);
+            REQUIRE(fake::now == 1000000 && samples == 0);
+            send("cal read\n");
+            poll(1000);
+            REQUIRE(fake::now == 1000000 && samples == 1 && !busy());
+        } else if (scenario == "calibration_inputs") {
+            send("cal ph 1322 2032\ncal ec 0.5 1.0\ncal turb nan 2000\n");
+            REQUIRE(!busy() && fake::records.empty());
+            send("cal turb 0 1234\n");
+            poll();
+            REQUIRE(fake::records.count("turb_ref_v1") == 1 && ph_updates == 0 && ec_updates == 0);
+            send("cal show\n");
+            poll();
+            REQUIRE(fake::output.find("turb_ref_v1: 0.00000 1234.00000") != std::string::npos);
+        } else if (scenario == "storage_failure") {
+            fake::commit_ok = false;
+            send("cal ec 1.0 1.0\n");
+            poll();
+            REQUIRE(ec_updates == 0 && !fake::records.count("ec_v1") && !busy());
+        } else if (scenario == "stream") {
+            REQUIRE(!streaming());
+            send("stream on\n");
+            REQUIRE(streaming());
+            send("stream off\n");
+            REQUIRE(!streaming());
+            REQUIRE(fake::output.find("Sensor streaming ON") != std::string::npos);
+        } else if (scenario == "ownership") {
+            send("pump inlet 90 10\n");
+            send("cal read\n");
+            poll();
+            REQUIRE(samples == 0);
+            app::command(app::state_machine::Event::FaultDetected);
+            poll_input();
+            REQUIRE(outputs[0] == 0);
+            send("pump inlet 90 10\n");
+            REQUIRE(outputs[0] == 0);
+        } else if (scenario == "pump_failure") {
+            write_ok = false;
+            send("pump inlet 90 1\n");
+            write_ok = true;
+            send("pump inlet 90 1\n");
+            REQUIRE(outputs[0] == 0);
+        } else
+            REQUIRE(false);
+        return 0;
+    } catch (const std::exception& e) {
+        std::cerr << e.what() << "\n";
+        return 1;
+    }
+}

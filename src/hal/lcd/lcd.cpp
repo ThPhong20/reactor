@@ -6,14 +6,13 @@
 #include "esp_lcd_panel_io.h"
 #include "esp_lcd_panel_ops.h"
 #include "esp_lcd_panel_vendor.h"
-#include "esp_log.h"
+#include "esp_err.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include <cstring>
 
 namespace hal::lcd {
 namespace {
-constexpr const char* tag = "reactor_tft";
 constexpr std::size_t row_bytes = sizeof(display_data::Pixels);
 esp_lcd_panel_io_handle_t io = nullptr;
 esp_lcd_panel_handle_t panel = nullptr;
@@ -32,11 +31,10 @@ bool transfer_done(esp_lcd_panel_io_handle_t, esp_lcd_panel_io_event_data_t*, vo
     return wake == pdTRUE;
 }
 
-// Log an LCD SDK error and disable further transfers on failure.
+// Latch transfer errors so the DMA buffer stays untouched after failure.
 bool check(esp_err_t result)
 {
     if (result == ESP_OK) return true;
-    ESP_LOGE(tag, "%s; display disabled until reboot", esp_err_to_name(result));
     ready = false;
     return false;
 }

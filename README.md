@@ -18,13 +18,11 @@ ESP-IDF C++ firmware organized around the reactor system architecture.
 The design targets the ESP32-S3 DevKitC-1 N16R8 and uses the installed SDK's
 default C++ standard (currently C++26).
 
-Current stage: pH/EC monitoring, 60-sample RAM storage, TFT/serial output, and
-pump control APIs are implemented. EC and turbidity are required sensors;
-turbidity acquisition and EC-based theoretical-pH calculation remain pending,
-along with hardware safety and power-control integration. The FSM now implements
-guarded startup, priming, STOP, faults, and reset; real START remains blocked.
-Verification includes 71 host tests and the N16R8 firmware build; integrated
-hardware testing remains. See [the state machine](docs/state_machine.md).
+The monitor reads pH, EC and turbidity voltage, keeps 60 samples in RAM and
+updates the TFT. Native USB provides independent timed pump commands, calibration
+storage and optional streaming. Automatic START awaits flow verification,
+interlocks and power control. See [the state machine](docs/state_machine.md)
+and [serial commands](docs/serial_calibration.md).
 See [development progress](docs/progress.md) for the status and next steps.
 
 See [system simulation](docs/simulation.md) for repeatable software checks,
@@ -39,11 +37,13 @@ reactor/
 │   ├── main.cpp                # Single ESP-IDF app_main entry point
 │   ├── application/
 │   │   ├── app.{h,cpp}          # Application orchestration
+│   │   ├── calibration_console/ # USB input, timed manual pumps and saved calibration
+│   │   ├── hardware_test/      # Separate integrated test application
 │   │   ├── data_store/         # Latest 60 sensor records in RAM
 │   │   ├── display_manager/    # Sensor values and status for TFT
 │   │   ├── scheduler/          # Timer / scheduler
 │   │   ├── sensor_manager/     # Read / filter / calibrate
-│   │   ├── turbidity_manager/  # Optional TS-300B voltage monitoring
+│   │   ├── turbidity_manager/  # TS-300B voltage monitoring
 │   │   ├── state_machine/      # Guarded transitions, stop, faults, and reset
 │   │   ├── pump_manager/       # Pump 1 / Pump 2 / Pump 3
 │   │   └── telemetry/          # Telemetry / serial monitor
@@ -53,13 +53,13 @@ reactor/
 │   │   ├── ec/                 # EC driver
 │   │   ├── turbidity/          # TS-300B raw-voltage driver
 │   │   ├── tft/                # Text renderer for 240x240 TFT
-│   │   └── serial/             # USB / UART driver
+│   │   └── serial/             # Serial output driver
 │   ├── hal/
 │   │   ├── timers_watchdog/    # Timers / watchdog
 │   │   ├── pwm/                # PWM / LEDC
 │   │   ├── adc/                # ADC
 │   │   ├── lcd/                # SPI2 / ST7789 / DMA transfers
-│   │   └── serial/             # UART / USB console
+│   │   └── serial/             # Native USB transport
 │   ├── common/                # Shared configuration and utilities
 │   └── test/                  # Pump, sensor, storage/display host tests
 ├── docs/                      # Architecture and module responsibilities
@@ -111,25 +111,15 @@ Saved duties are applied only when explicitly commanded, not at startup.
 See [pump control](docs/pumps.md) for APIs, calibration, and host tests.
 
 pH (SEN0161-V2) uses GPIO8; EC (DFR0300 V2 K=1) uses GPIO10 through a 10k/20k
-voltage divider. The main loop averages 32 ADC samples per sensor and prints
-readings approximately once per second. Default coefficients are marked as
+voltage divider. The main loop averages 32 ADC samples per sensor and sends
+periodic readings when streaming is enabled. Default coefficients are marked as
 uncalibrated estimates. EC uses a manual temperature setting, initially 25 C.
 See [sensor acquisition](docs/sensors.md) for wiring, calibration, and tests.
 
 Each sample is saved with its uptime and status in a 60-record RAM history,
 then sent to serial telemetry and the GMT130/ST7789 240x240 TFT. The TFT uses
 GPIO7 SCLK, GPIO9 MOSI, GPIO2 DC, and GPIO1 RESET on the DevKitC-1 N16R8.
-GPIO11 (ADC2 channel 0) is reserved for turbidity; ADC2 HAL support is in place,
-but turbidity acquisition and calibration remain unimplemented.
-TS-300B raw voltage is supported but disabled until its external divider is installed and verified. NTU calibration is pending.
-RAM history clears at power-off; there is no persistent log yet.
-See [sensor storage and TFT](docs/display.md) for the data flow and wiring.
-
-Hardware safety interlocks, watchdog management, operator commands,
-NVS calibration storage, and the other sensors remain to be implemented. The
-main loop does not start pumps automatically.
-
-The TS-300B driver and application manager provide optional voltage acquisition.
-Other planned additions are recorded in the architecture guide. FreeRTOS is supplied by ESP-IDF.
-
-See the [code review](docs/code_review.md) for consistency fixes and maintenance guidance.
+GPIO11 (ADC2 channel 0) reads TS-300B board voltage through its installed
+10 kΩ / 10 kΩ divider. NTU conversion and EC-based theoretical pH remain pending.
+RAM history clears at power-off. NVS retains the saved sensor calibration.
+See [sensor storage and TFT](docs/display.md) and the [code review](docs/code_review.md).

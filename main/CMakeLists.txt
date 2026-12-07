@@ -1,27 +1,30 @@
 # Register the union of dependencies for ESP-IDF's early requirements pass.
 # Only the selected entry point is called; test-specific sources are conditional.
-set(hardware_test_sources)
 if(REACTOR_HARDWARE_TEST)
-    list(APPEND hardware_test_sources
+    set(image_sources
         "../src/application/hardware_test/controller.cpp"
         "../src/application/hardware_test/session.cpp"
-        "../src/application/hardware_test/hardware_test.cpp"
-        "../src/hal/test_console/test_console.cpp")
+        "../src/application/hardware_test/hardware_test.cpp")
+else()
+    set(image_sources
+        "../src/application/app.cpp"
+        "../src/application/calibration_console/calibration_console.cpp"
+        "../src/application/calibration_console/manual_pumps.cpp"
+        "../src/application/calibration_console/calibration.cpp"
+        "../src/application/state_machine/state_machine.cpp"
+        "../src/application/telemetry/telemetry.cpp"
+        "../src/application/scheduler/scheduler.cpp")
 endif()
 
 idf_component_register(
     SRCS
-        ${hardware_test_sources}
+        ${image_sources}
         "../src/main.cpp"
-        "../src/application/app.cpp"
-        "../src/application/state_machine/state_machine.cpp"
         "../src/application/data_store/data_store.cpp"
         "../src/application/display_manager/display_manager.cpp"
         "../src/common/system_config.cpp"
-        "../src/application/scheduler/scheduler.cpp"
         "../src/application/sensor_manager/sensor_manager.cpp"
         "../src/application/pump_manager/pump_manager.cpp"
-        "../src/application/telemetry/telemetry.cpp"
         "../src/driver/pump_pwm/pump_pwm.cpp"
         "../src/driver/ph/ph.cpp"
         "../src/driver/ec/ec.cpp"
@@ -36,13 +39,13 @@ idf_component_register(
         "../src/hal/lcd/lcd.cpp"
     INCLUDE_DIRS "../src"
     PRIV_REQUIRES
+        nvs_flash
         esp_adc
         esp_lcd
         esp_driver_spi
         heap
         esp_driver_gpio
         esp_driver_ledc
-        esp_driver_uart
         esp_driver_usb_serial_jtag
         esp_timer
         esp_system

@@ -2,12 +2,17 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Reactor Firmware — Techniques and Practical Instructions</title>
 <style>
 @page { size: A4; margin: 17mm; }
 * { box-sizing: border-box; }
 body { margin: 0; color: #233247; font: 10pt/1.48 "DejaVu Sans", sans-serif; }
-.page { position: relative; height: 262mm; padding: 0 0 15mm; break-after: page; }
+/* Keep content in normal flow so long chapters cannot overlap their footers. */
+.page { display: flex; flex-direction: column; min-height: 262mm; break-after: page; }
+.page > * { flex-shrink: 0; min-width: 0; }
+h1, h2, h3 { break-after: avoid; }
+p, li { orphans: 3; widows: 3; }
 .page:last-child { break-after: auto; }
 .eyebrow { color: #187e87; text-transform: uppercase; font-size: 8pt; letter-spacing: 1.7px; font-weight: bold; margin-bottom: 7mm; }
 h1 { font-size: 36pt; line-height: 1.12; letter-spacing: -1.5px; margin: 8mm 0; color: #142b45; }
@@ -18,25 +23,55 @@ ol, ul { padding-left: 6mm; margin: 2mm 0 4mm; }
 li { margin: 0 0 2mm; }
 code { font-family: "DejaVu Sans Mono", monospace; font-size: 8.4pt; overflow-wrap: anywhere; }
 pre { font: 8.3pt/1.5 "DejaVu Sans Mono", monospace; background: #edf2f7; border-left: 3px solid #187e87; padding: 4mm; margin: 3mm 0 4mm; white-space: pre-wrap; overflow-wrap: anywhere; }
-table { border-collapse: collapse; width: 100%; margin: 3mm 0 4mm; font-size: 9pt; }
+table { border-collapse: collapse; width: 100%; table-layout: fixed; margin: 3mm 0 4mm; font-size: 9pt; }
 th { text-align: left; color: #fff; background: #203f59; padding: 2.5mm 3mm; }
 td { padding: 2.5mm 3mm; border-bottom: 1px solid #dce4ec; vertical-align: top; }
+th, td { overflow-wrap: anywhere; }
+tr { break-inside: avoid; }
 tr:nth-child(even) td { background: #f3f6f9; }
 .note { background: #eaf5f3; border-left: 3px solid #187e87; padding: 3.5mm 4mm; margin: 4mm 0; }
 .exercise { border: 1px solid #c4d7e4; padding: 3.5mm 4mm; margin: 4mm 0; }
 .small, .source { font-size: 8.2pt; color: #526377; }
 .source { margin-top: 4mm; }
-.footer { position: absolute; bottom: 0; left: 0; right: 0; border-top: 1px solid #cddbe6; padding-top: 3mm; display: flex; justify-content: space-between; font-size: 8pt; color: #62758a; }
+.footer { margin-top: auto; border-top: 1px solid #cddbe6; padding-top: 3mm; display: flex; justify-content: space-between; gap: 4mm; font-size: 8pt; color: #62758a; }
+.footer span:last-child { flex-shrink: 0; }
 .subtitle { font-size: 16pt; line-height: 1.4; color: #526377; margin-bottom: 9mm; }
 .flow { display: flex; align-items: center; gap: 2mm; margin: 6mm 0; }
-.box { flex: 1; background: #edf2f7; border-top: 3px solid #187e87; padding: 4mm 2mm; text-align: center; font-size: 9pt; }
+.box { flex: 1; min-width: 0; overflow-wrap: anywhere; background: #edf2f7; border-top: 3px solid #187e87; padding: 4mm 2mm; text-align: center; font-size: 9pt; }
 .arrow { color: #187e87; font-weight: bold; }
 .toc { list-style: none; padding: 0; margin-top: 5mm; }
-.toc li { display: flex; justify-content: space-between; border-bottom: 1px solid #e1e7ee; padding-bottom: 2mm; margin-bottom: 2mm; }
+.toc li { display: flex; justify-content: space-between; gap: 4mm; border-bottom: 1px solid #e1e7ee; padding-bottom: 2mm; margin-bottom: 2mm; }
+.toc li span { flex-shrink: 0; }
 a { color: #187e87; text-decoration: none; }
 .cover-band { background: #142b45; color: white; padding: 6mm; margin: 7mm 0; }
 .cover-band p { margin: 0; }
-@media screen { body { background: #dce4ec; } .page { background: white; width: 210mm; height: 297mm; padding: 17mm; margin: 8mm auto; } .footer { left: 17mm; right: 17mm; bottom: 17mm; } }
+@media screen {
+  body { background: #dce4ec; padding: 8mm 4mm; }
+  .page { background: white; width: 100%; max-width: 210mm; min-height: 297mm;
+          padding: 17mm; margin: 0 auto 8mm; }
+  .page:last-child { margin-bottom: 0; }
+  .footer { padding-top: 3mm; }
+  .source { margin-bottom: 6mm; }
+}
+@media screen and (max-width: 600px) {
+  body { padding: 12px 8px; }
+  .page { min-height: 0; padding: 24px 16px; margin-bottom: 16px; }
+  h1 { font-size: 28pt; }
+  h2 { font-size: 21pt; }
+  .subtitle { font-size: 13pt; }
+  .flow { flex-direction: column; align-items: stretch; }
+  .arrow { align-self: center; transform: rotate(90deg); }
+  .box { flex: auto; }
+  th, td { padding: 8px 5px; }
+  .footer { margin-top: 20px; flex-wrap: wrap; }
+}
+@media print {
+  /* Let the print engine paginate long chapters without fixed-height clipping. */
+  .page { display: block; min-height: 0; }
+  .footer { margin-top: 6mm; break-inside: avoid; }
+  .flow, .note, .exercise { break-inside: avoid; }
+  body { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}
 </style>
 </head>
 <body>
@@ -77,15 +112,15 @@ a { color: #187e87; text-decoration: none; }
 <h3>Follow one complete cycle</h3>
 <ol>
 <li><code>src/main.cpp</code> enters <code>app::init()</code>, then <code>app::run()</code>.</li>
-<li>The loop samples pH and EC and pushes a timestamped snapshot into history.</li>
+<li>The loop samples pH, EC and turbidity voltage and pushes a timestamped snapshot into history.</li>
 <li>The FSM receives a Tick with current readings and readiness flags.</li>
 <li>The display and serial telemetry present values, status and state.</li>
-<li>The scheduler calls the timer HAL, which yields with <code>vTaskDelay()</code>.</li>
+<li>The monitor waits on the calibration queue until a request arrives or sampling is due.</li>
 </ol>
 <h3>Use the pattern when adding a feature</h3>
 <p>Place a new sensor's peripheral operations in the HAL, its voltage-to-unit conversion in a driver, and its use in decisions or reporting in the application. The scheduler calls the timer HAL directly because it has no separate device-specific conversion.</p>
 <p>The boundaries are conventions: all firmware sources are explicitly registered in one ESP-IDF component in <code>main/CMakeLists.txt</code>. Namespaces and header interfaces organize the code; not every module is a class.</p>
-<div class="note"><strong>Timing:</strong> this is a sequential loop running in a FreeRTOS task. Its cycle time is approximately work time + the configured 1,000 ms delay, with scheduling/tick effects. Display work delays the next sample. A dedicated fast safety task and fixed-period scheduling are not implemented.</div>
+<div class="note"><strong>Timing:</strong> the monitoring task waits about 1,000 ms between cycles. A separate FreeRTOS task checks USB commands and manual pump deadlines every 20 ms.</div>
 <div class="exercise"><strong>Exercise:</strong> trace a pH reading from <code>app::run()</code> to the ADC and back.<br><strong>Expected:</strong> the manager coordinates sampling, the HAL acquires voltage, and the pH driver converts voltage to pH.</div>
 <p class="source">Read: src/application/app.cpp · src/application/scheduler/scheduler.cpp · src/hal/timers_watchdog/timers_watchdog.cpp</p>
 <div class="footer"><span>Reactor firmware · Architecture</span><span>2 / 11</span></div>
@@ -198,7 +233,7 @@ EC25 = raw_EC × K / [1 + 0.0185 × (T − 25)]
 At Vpin = 154.488 mV, K = 1 and T = 25 °C:
 Vboard = 231.732 mV → EC25 = 1.413 mS/cm
 At the same voltage and T = 30 °C: EC25 ≈ 1.293 mS/cm</pre>
-<p>Determine each correction factor from stable readings in the low and high standards: <code>K = reference_EC25 × [1 + 0.0185 × (T − 25)] / raw_EC</code>, using the reference value at 25 °C. Apply both through <code>set_ec_calibration()</code>; each must be strictly between 0.5 and 1.5. <code>set_ec_temperature()</code> accepts 0–40 °C. Settings are RAM-only.</p>
+<p>Determine each correction factor from stable readings in the low and high standards: <code>K = reference_EC25 × [1 + 0.0185 × (T − 25)] / raw_EC</code>, using the reference value at 25 °C. Apply both through <code>set_ec_calibration()</code>; each must be strictly between 0.5 and 1.5. <code>set_ec_temperature()</code> accepts 0–40 °C. The serial calibration command saves the EC factors in NVS. The temperature setting stays in RAM.</p>
 <h3>Hysteresis: avoid rapid range switching</h3>
 <p>The previous range's factor gives a pre-compensation estimate. Above 2.5 mS/cm, choose the high factor; below 2.0 mS/cm, choose the low factor; between the thresholds, keep the current range. Use the chosen factor for EC25. The boundaries themselves do not force a switch.</p>
 <div class="exercise"><strong>Exercise:</strong> start in low range with both factors equal to 1; feed raw EC values 2.4 → 2.6 → 2.3 → 1.9.<br><strong>Expected:</strong> low → high → high → low. Default coefficients still produce <code>NeedsCalibration</code>, even when values look reasonable.</div>
@@ -263,8 +298,8 @@ cmake --build build/host-tests
 ctest --test-dir build/host-tests --output-on-failure
 ctest --test-dir build/host-tests -R '^fsm_' -V
 ctest --test-dir build/host-tests -R '^simulation_' -V</pre>
-<p>The current CMake file registers 42 cases across FSM, pumps, sensors, display/storage and simulation. Each integration scenario runs 90 application cycles, captures serial output and TFT pixels, and keeps pumps at zero. Generated traces and captures live under <code>build/host-tests/simulation/</code>.</p>
-<div class="note">Virtual delays are test inputs. The simulation does not emulate FreeRTOS, establish real-time deadlines, validate wiring, or model reactor chemistry. The count above describes registered tests; generating this guide is not a fresh test run.</div>
+<p>The host suite covers the FSM, manual pump commands, calibration, sensors, display, storage and fault recovery. Each integration scenario runs 90 application cycles, captures serial output and TFT pixels, and keeps pumps at zero. Generated traces and captures live under <code>build/host-tests/simulation/</code>.</p>
+<div class="note">Virtual delays are test inputs. The simulation does not emulate FreeRTOS, establish real-time deadlines, validate wiring, or model reactor chemistry. Run <code>ctest --test-dir build/host-tests -N</code> to list the cases in your build.</div>
 <p class="source">Read: src/test/CMakeLists.txt · src/test/state_machine_test.cpp · src/test/system_simulation.cpp · docs/simulation.md</p>
 <div class="footer"><span>Reactor firmware · Dependency injection and tests</span><span>8 / 11</span></div>
 </section>
@@ -275,7 +310,7 @@ ctest --test-dir build/host-tests -R '^simulation_' -V</pre>
 <p>The TFT path separates formatting, drawing and transfer. The display manager prepares text and status tones; the TFT driver draws glyphs; the LCD HAL sends RGB565 pixels over SPI to the ST7789 panel.</p>
 <div class="flow"><div class="box">Sensor record<br>and FSM state</div><span class="arrow">→</span><div class="box">Text rows<br>and colors</div><span class="arrow">→</span><div class="box">Pixel strip<br>renderer</div><span class="arrow">→</span><div class="box">SPI DMA<br>transfer</div></div>
 <h3>Render a strip instead of a full framebuffer</h3>
-<p>The screen is 240 × 240 pixels with two bytes per pixel. One 240 × 24 strip uses 11,520 bytes (11.25 KiB), compared with 115,200 bytes (112.5 KiB) for a full framebuffer. Ten strips cover the display.</p>
+<p>The screen is 240 × 240 pixels with two bytes per pixel. One 240 × 24 strip uses 11,520 bytes (11.25 KiB), compared with 115,200 bytes (112.5 KiB) for a full framebuffer. Ten strips cover the display at startup. Later updates transfer rows when their text or color changes.</p>
 <p>The renderer reuses a static strip to avoid placing that workspace on the task stack. The HAL owns a separate DMA-capable strip. Together these two pixel buffers use 22.5 KiB, plus other objects and SDK resources. The whole firmware is not allocation-free: LCD setup allocates DMA memory and a semaphore.</p>
 <h3>Respect buffer ownership during transfer</h3>
 <ol>

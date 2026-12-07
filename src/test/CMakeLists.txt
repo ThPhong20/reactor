@@ -114,3 +114,20 @@ target_compile_options(turbidity_test PRIVATE -Wall -Wextra -Werror)
 foreach(scenario disabled divider errors voltage)
     add_test(NAME turbidity_${scenario} COMMAND turbidity_test ${scenario})
 endforeach()
+
+# Exercise the production normal console with bounded, deterministic SDK adapters.
+add_executable(calibration_console_test calibration_console_test.cpp
+    ../application/app.cpp ../application/state_machine/state_machine.cpp
+    ../application/data_store/data_store.cpp ../application/telemetry/telemetry.cpp
+    ../common/system_config.cpp
+    ../application/calibration_console/calibration_console.cpp
+    ../application/calibration_console/manual_pumps.cpp
+    ../application/calibration_console/calibration.cpp
+    ../driver/serial/serial.cpp ../hal/serial/serial.cpp)
+target_compile_definitions(calibration_console_test PRIVATE ESP_PLATFORM=1)
+target_include_directories(calibration_console_test PRIVATE console_fakes ..)
+target_compile_features(calibration_console_test PRIVATE cxx_std_17)
+target_compile_options(calibration_console_test PRIVATE -Wall -Wextra -Werror)
+foreach(scenario timers stop fsm_stop disconnect expiry invalid calibration calibration_inputs queue_wait storage_failure stream ownership pump_failure)
+    add_test(NAME console_${scenario} COMMAND calibration_console_test ${scenario})
+endforeach()

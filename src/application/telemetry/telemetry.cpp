@@ -70,10 +70,10 @@ void report_pump_initialization(bool ready)
 // Report sensor initialization and currently missing features.
 void report_sensor_initialization(bool ready)
 {
-    drivers::serial::write_line(ready ? "pH and EC ADC inputs initialized."
+    drivers::serial::write_line(ready ? "Configured sensor inputs initialized."
                                     : "One or more sensor inputs failed initialization; check reading status.");
     drivers::serial::write_line("pH has no temperature compensation. EC temperature is MANUAL; default 25 C.");
-    drivers::serial::write_line("TS-300B voltage acquisition requires verified divider configuration; NTU and EC-based theoretical pH remain unavailable.");
+    drivers::serial::write_line("TS-300B reports board voltage. NTU conversion and EC-based theoretical pH are pending.");
 }
 
 // Print pH, EC, and turbidity readings with their status.

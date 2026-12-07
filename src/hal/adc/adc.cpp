@@ -2,7 +2,7 @@
 
 #include "esp_adc/adc_oneshot.h"
 #include "esp_adc/adc_cali_scheme.h"
-#include "esp_log.h"
+#include "esp_err.h"
 #include "soc/soc_caps.h"
 
 #include <array>
@@ -20,12 +20,9 @@ struct Unit {
 // Channel numbers repeat across ADC1/ADC2; keep their handles/calibration separate.
 std::array<Unit, SOC_ADC_PERIPH_NUM> units{};
 
-// Log an ADC SDK error and return whether the call succeeded.
+// Propagate SDK failures to the caller for per-device status reporting.
 bool checked(esp_err_t error)
 {
-    if (error != ESP_OK) {
-        ESP_LOGE("sensor_adc", "%s", esp_err_to_name(error));
-    }
     return error == ESP_OK;
 }
 

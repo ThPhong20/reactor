@@ -37,6 +37,7 @@ int main(int argc, char** argv)
     const std::string scenario = argv[1];
     auto config = system_config::default_sensor_config();
     if (scenario == "disabled") {
+        config.turbidity_enabled = false;
         require(app::turbidity_manager::init(config), "disabled input is optional");
         require(configurations == 0, "disabled input must not touch ADC");
         require(app::turbidity_manager::sample().status == sensor_data::Status::NotInitialized, "disabled status");

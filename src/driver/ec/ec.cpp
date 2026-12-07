@@ -17,13 +17,6 @@ bool valid_temperature(float value)
     return std::isfinite(value) && value >= 0.0f && value <= 40.0f;
 }
 
-// Check both EC calibration factors against the supported limits.
-bool valid_calibration(const system_config::EcCalibration& calibration)
-{
-    return std::isfinite(calibration.low_k) && std::isfinite(calibration.high_k) &&
-           calibration.low_k > 0.5f && calibration.low_k < 1.5f &&
-           calibration.high_k > 0.5f && calibration.high_k < 1.5f;
-}
 } // namespace
 
 // Validate EC settings and configure its ADC input.
@@ -32,7 +25,7 @@ bool init(const system_config::EcConfig& config)
     ready = false;
     high_range = false;
     if (!std::isfinite(config.divider_gain) || config.divider_gain < 1.0f ||
-        !valid_temperature(config.temperature_c) || !valid_calibration(config.calibration) ||
+        !valid_temperature(config.temperature_c) || !config.calibration.valid() ||
         !hal::adc::configure(config.gpio)) {
         return false;
     }
@@ -60,7 +53,7 @@ float temperature()
 // Save valid EC factors and reset range selection.
 bool set_calibration(const system_config::EcCalibration& calibration)
 {
-    if (!ready || !valid_calibration(calibration)) {
+    if (!ready || !calibration.valid()) {
         return false;
     }
     settings.calibration = calibration;

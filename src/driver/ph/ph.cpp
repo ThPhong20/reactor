@@ -10,22 +10,13 @@ namespace {
 system_config::PhConfig settings{};
 bool ready = false;
 
-// Validate the pH 7 and pH 4 reference-voltage windows.
-bool valid_calibration(const system_config::PhCalibration& calibration)
-{
-    // SEN0161-V2 pH 7.00 and 4.00 recognition windows from the bench test.
-    // Separate windows also guarantee a nonzero, correctly signed slope.
-    return std::isfinite(calibration.neutral_mv) && std::isfinite(calibration.acid_mv) &&
-           calibration.neutral_mv > 1322.0f && calibration.neutral_mv < 1678.0f &&
-           calibration.acid_mv > 1854.0f && calibration.acid_mv < 2210.0f;
-}
 } // namespace
 
 // Validate pH calibration and configure its ADC input.
 bool init(const system_config::PhConfig& config)
 {
     ready = false;
-    if (!valid_calibration(config.calibration) || !hal::adc::configure(config.gpio)) {
+    if (!config.calibration.valid() || !hal::adc::configure(config.gpio)) {
         return false;
     }
     settings = config;
@@ -36,7 +27,7 @@ bool init(const system_config::PhConfig& config)
 // Save valid pH reference voltages for subsequent readings.
 bool set_calibration(const system_config::PhCalibration& calibration)
 {
-    if (!ready || !valid_calibration(calibration)) {
+    if (!ready || !calibration.valid()) {
         return false;
     }
     settings.calibration = calibration;

@@ -18,7 +18,8 @@ namespace sensors = app::sensor_manager;
 using sensor_data::Status;
 constexpr int ph_gpio = 8;
 constexpr int ec_gpio = 10;
-constexpr std::size_t gpio_count = 11; // GPIO-indexed fake ADC1 inputs, 0..10.
+constexpr int turbidity_gpio = 11;
+constexpr std::size_t gpio_count = 12; // GPIO-indexed ADC1/ADC2 inputs.
 constexpr float invalid_float = std::numeric_limits<float>::quiet_NaN();
 std::array<hal::adc::Sample, gpio_count> inputs{};
 std::array<bool, gpio_count> configured{};
@@ -70,7 +71,7 @@ namespace hal::adc {
 bool configure(int gpio)
 {
     ++configure_calls;
-    require(gpio == ph_gpio || gpio == ec_gpio, "unexpected ADC GPIO");
+    require(gpio == ph_gpio || gpio == ec_gpio || gpio == turbidity_gpio, "unexpected ADC GPIO");
     if (gpio == fail_configure) return false;
     configured[gpio] = true;
     return true;
@@ -79,7 +80,7 @@ bool configure(int gpio)
 // Return a configured ADC sample or an injected read failure.
 bool read(int gpio, Sample& sample)
 {
-    require(gpio == ph_gpio || gpio == ec_gpio, "unexpected read GPIO");
+    require(gpio == ph_gpio || gpio == ec_gpio || gpio == turbidity_gpio, "unexpected read GPIO");
     require(configured[gpio], "must configure input before reading");
     ++reads[gpio];
     if (gpio == fail_read) {
@@ -110,6 +111,7 @@ int main(int argc, char** argv)
     require(std::isnan(snapshot.ph.value) && std::isnan(snapshot.ec.value), "no invented startup measurements");
     require(!sensors::set_ec_temperature(25), "temperature setter requires EC init");
     ph_voltage(1500);
+    inputs[turbidity_gpio] = {830, 750.0f, false};
     ec_voltage(1.413f * 164);
 
     if (scenario == "partial_init") {
@@ -133,6 +135,8 @@ int main(int argc, char** argv)
             "default coefficients must not claim calibration");
 
     if (scenario == "conversion") {
+        require(snapshot.turbidity.status == Status::RawOnly, "default config must sample turbidity");
+        near(snapshot.turbidity.board_mv, 1500.0f);
         near(snapshot.ph.value, 7);
         near(snapshot.ec.value, 1.413f);
         near(snapshot.ec.board_mv, snapshot.ec.pin_mv * 1.5f);

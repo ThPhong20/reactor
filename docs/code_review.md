@@ -1,6 +1,15 @@
 # Code review
 
-## Current review — 2026-10-31
+## Review on 2026-11-30
+
+- USB processing now checks the entire received batch for `!` before executing commands. A pasted start followed by `!` in the same read produces zero start writes in the host test.
+- A shared FSM shutdown callback cancels manual deadlines and stops all channels. After a successful STOP, the operator can immediately calibrate without waiting for the old timer to expire.
+- The hardware-test control task reads the current time after taking its sensor snapshot. This prevents a newly published record from looking future-dated if the monitor runs between those operations.
+- Both firmware images share the native USB transport. Normal firmware queues validated calibration values, and the monitor sleeps on that queue between samples. The TFT driver keeps a small cache of row text and colors.
+- The normal and hardware-test ESP32-S3 images built successfully. All 85 host tests passed, including 13 console cases and three 90-cycle monitoring simulations. In the normal simulation, the display sent 242 strips instead of 910.
+- Physical STOP latency, flow under load and RTOS stack headroom still need board measurements. See [current architecture](architecture.md) for ownership and timing.
+
+## Earlier review on 2026-10-31
 
 Scope: all project C++ sources and headers under `src/`, including tests and
 unfinished turbidity modules; build definitions and the generated N16R8 settings.

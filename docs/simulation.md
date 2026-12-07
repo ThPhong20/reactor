@@ -1,8 +1,8 @@
 # Host system simulation
 
-Run date: 2026-10-31. This is a software integration simulation of the current
-single-loop firmware, not an ESP32 emulator or FreeRTOS scheduler simulation.
-No hardware is flashed or operated.
+The 2026-11-30 host run exercised the normal monitoring loop against synthetic
+inputs and a virtual clock. The console suite separately exercises commands,
+pump timers and calibration with deterministic task and queue adapters.
 
 ## What runs
 
@@ -13,8 +13,7 @@ hardware. Each scenario runs the real application loop for 90 cycles with a
 virtual clock. A host-only exception ends the infinite loop at its delay boundary.
 
 The inputs are synthetic voltages around the default pH and EC calibration
-points. They are not predictions of the reactor chemistry. Turbidity remains
-unavailable and theoretical pH is not calculated. Pumps remain at zero duty,
+points. They are not predictions of the reactor chemistry. The turbidity input supplies board voltage. NTU and theoretical pH remain pending. Pumps remain at zero duty,
 matching current application behavior. Pump actuation/failure scenarios are
 covered separately by the existing pump host tests.
 
@@ -58,22 +57,17 @@ Generated outputs are ignored build artifacts and are regenerated on each run.
 | Slow sensor | Separate run, cycle 30: EC read delayed by 4 seconds | Passed after fix; batch marked stale, next normal batch recovers |
 | Pump startup | All cycles | Passed; all simulated outputs remain zero |
 
-Normal run: 92,540 ms of virtual time, 90 pH reads, 90 EC reads, and 91 completed
-TFT frames. Fault run: 93,990 ms of virtual time, 90 reads per sensor, five
-injected failures per sensor, and 61 completed TFT frames before display shutdown.
-Sensor readings recover after their injected failures; acquisition continues
-after the TFT timeout.
+| 90-cycle run | pH / EC / turbidity reads | Completed TFT updates including boot | Strips sent | Virtual elapsed time |
+| --- | --- | --- | --- | --- |
+| Normal | 90 / 90 / 90 | 91 | 242 | 91,564 ms |
+| Injected faults | 90 / 90 / 90 | 61 | 167 | 92,006 ms |
+| Slow EC read | 90 / 90 / 90 | 91 | 244 | 95,568 ms |
 
-The slow-sensor run adds 4000 ms to the EC read at cycle 30. It exposed an
-acquisition-timestamp bug, now fixed: the TFT shows stale data for that batch,
-then recovers on cycle 31. It completes 90 reads per sensor and 91 frames in
-96,540 ms of virtual time.
-
-The suite now includes 71 host tests: 20 FSM scenarios, 11 timed-pump cases, 6 hardware-session cases, 4 turbidity cases, and the existing pump/sensor/display checks and these three integration
-runs. The system simulations additionally verify IDLE startup and a blocked
-START in the real production adapter. The existing storage test checks rollover and
-preservation of failed samples. The simulation executes the application's
-private history store but does not inspect it directly.
+Previously, the same normal scenario sent 910 strips. Caching each row’s text
+and color avoided 668 transfers. The fault run still erased failed readings,
+reported the TFT timeout, and continued collecting samples after display shutdown.
+The slow EC scenario inserted a four-second delay at cycle 30, showed stale
+data for that batch and recovered on cycle 31.
 
 ## Timing interpretation
 
@@ -84,17 +78,12 @@ inputs, not measured ESP32 timings or worst-case bounds.
 
 | Condition | Simulated interval between serial reports |
 | --- | --- |
-| Normal | 1,028 ms |
-| Slow TFT | 1,208 ms |
-| TFT timeout cycle | 1,258 ms |
-| After TFT is disabled | 1,008 ms |
-| Slow sensor cycle | 5,028 ms |
+| Normal (maximum) | 1,018 ms |
+| Slow TFT (maximum during cycles 10–19) | 1,072 ms |
+| TFT timeout cycle | 1,262 ms |
+| After TFT is disabled | 1,012 ms |
+| Slow sensor cycle | 5,020 ms |
 
-This demonstrates the coupling in the current sequential loop. It supports
-separating sensor acquisition from display work with queues and periodic task
-scheduling. It does not establish the performance of a future two-task design.
-RTOS scheduling, races, stack use, watchdog response, ADC calibration, electrical
-signals, real pump flow, and chemical recovery still require other validation.
-
-The simulation target itself does not alter production behavior. The FSM is
-now integrated into the production application; see [its documentation](state_machine.md).
+These intervals describe the monitoring loop. The USB pump task runs separately
+on the ESP32. Its scheduling latency, stack use and physical STOP timing require
+board measurements.

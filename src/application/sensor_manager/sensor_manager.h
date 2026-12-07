@@ -3,11 +3,10 @@
 #include "common/sensor_data.h"
 #include "common/system_config.h"
 
-// Coordinate required sensor readings. pH/EC work; required turbidity is pending.
+// Coordinate pH, EC and turbidity readings.
 namespace app::sensor_manager {
 
-// Initializes pH and EC independently. true describes only these implemented
-// inputs, not completion of the required turbidity or theoretical-pH features.
+// Initialize each enabled input independently and report combined readiness.
 // Pass the same display configuration to this module and display_manager.
 bool init(const system_config::SensorConfig& config = system_config::default_sensor_config(),
           const system_config::DisplayConfig& display = system_config::default_display_config());

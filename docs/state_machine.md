@@ -89,21 +89,14 @@ Measured EC is required. The existing measured pH remains a separate input.
 - `Inputs` supplies a copied sensor record, time, and readiness flags.
 - `app::command(Event)` submits a synchronous event using the current application
   data. `app::reactor_state()` returns the state.
-- Call these APIs only from the application task. They are not interrupt-safe
-  or thread-safe. Future UI/FreeRTOS tasks should send events to this owner.
+- Normal firmware serializes task calls with the control lock. STOP cancels manual
+  pump timers through the same callback that shuts down PWM. Interrupt handlers
+  must defer FSM work to a task.
 
-Example for a future command handler in the application task:
-
-```cpp
-const bool accepted = app::command(app::state_machine::Event::Start);
-// Check accepted; the current production configuration rejects this request.
-```
-
-The normal monitoring image has no command parser, button input, automatic START,
-or task migration. A separate [integrated hardware-test image](hardware_bringup.md) has timed
-commands and bypasses this FSM for supervised water testing with separate monitoring and control tasks. Normal monitoring still uses one task with roughly one-second cycles;
-the FSM is not a fast emergency-stop service or physical safety interlock.
-Do not call the manual pump APIs from another task while the FSM owns operation.
+The USB task accepts timed pump commands in IDLE. The monitoring task runs
+periodic FSM ticks. A pending calibration or manual pump timer blocks coordinated
+START. See [normal serial commands](serial_calibration.md) and the separate
+[hardware-test controller](hardware_bringup.md).
 
 ## Verification
 
@@ -122,5 +115,5 @@ failed power-off before START, clock rollback, and loss of pump readiness.
 Simulations also verify that
 the real production adapter boots to IDLE and rejects START with outputs off.
 
-Total: 71 host tests, including 11 timed-pump, 6 hardware-session, and 4 turbidity cases. Actual PSU shutdown, interlocks, flow confirmation hardware,
+Actual PSU shutdown, interlocks, flow confirmation hardware,
 and real-time response require separate hardware integration and validation.

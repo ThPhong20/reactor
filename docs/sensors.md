@@ -1,3 +1,7 @@
+> Current configuration (2026-11-18): TS-300B voltage sampling is enabled by default
+> in normal firmware after confirmation of the installed 10k/10k divider.
+> Earlier disabled-input notes below describe the original bring-up state. NTU remains unavailable.
+
 # pH and EC acquisition
 
 This firmware targets the ESP32-S3 DevKitC-1 N16R8. It integrates the SEN0161-V2
@@ -127,9 +131,9 @@ must be within 0..40 C. It is not a measured temperature or an automatic probe.
 
 The application also exposes `set_ph_calibration()`, `set_ec_calibration()`, and
 `set_ec_temperature()` in `sensor_manager.h` for runtime configuration. These are
-C++ APIs; runtime changes are lost on reboot. NVS persistence and the bench
-projects' serial calibration commands (`enterph`, `calph`, `enterec`, etc.) have
-not been integrated. Defaults edited in shared configuration persist in firmware.
+RAM settings. In normal firmware, USB commands `cal ph` and `cal ec` commit
+the measured pair to NVS and apply it to the live driver. Startup restores
+saved pairs. See [serial calibration](serial_calibration.md).
 
 ## Files and verification
 

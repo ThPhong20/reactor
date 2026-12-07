@@ -110,10 +110,10 @@ flow and reset/off behavior still require measurement.
 `app::init()` initializes the pump manager and leaves all outputs off. The
 application loop does not start pumps automatically. The FSM owns guarded
 START/STOP events, but the production adapter blocks START until required
-readiness and hardware backends exist. The normal monitoring image has no serial/button command parser.
+readiness and hardware backends exist. The normal image accepts [timed USB pump commands](serial_calibration.md) in IDLE.
 A nonzero stored duty does not enable a pump at boot. See [the FSM](state_machine.md).
 
-Use the pump manager from the application task:
+The pump manager exposes these operations:
 
 - `init()` configures all three channels at zero duty.
 - `set_manual_duty(Pump::Inlet, percent)` immediately adjusts one pump for
@@ -134,8 +134,8 @@ If an output write fails, the driver attempts to stop all pumps and blocks
 further starts until reboot. Stop attempts remain available. A failed stop is
 reported as failure, not as a confirmed physical shutdown. Calling `init()`
 again stops outputs and reloads default duties; it does not clear a hardware
-fault. Calls are serialized by the application task; these APIs are not for
-interrupt handlers or concurrent tasks.
+fault. Normal firmware serializes calls with the shared control lock. The hardware-test
+controller owns its PWM writes from a single task.
 
 ## Manual calibration
 

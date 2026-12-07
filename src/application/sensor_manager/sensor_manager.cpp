@@ -12,7 +12,7 @@ bool ec_ready = false;
 bool turbidity_ready = false;
 } // namespace
 
-// Check pin ownership and initialize pH and EC independently.
+// Check pin ownership before initializing each sensor independently.
 bool init(const system_config::SensorConfig& config, const system_config::DisplayConfig& display)
 {
     ph_ready = false;
@@ -31,7 +31,7 @@ bool init(const system_config::SensorConfig& config, const system_config::Displa
 // Read available sensors into a fresh snapshot, preserving error status.
 sensor_data::Snapshot sample()
 {
-    // Read both even if one fails. Each reading carries its own error/calibration
+    // Sample every ready input, even after a different input fails. Each reading carries its own error/calibration
     // status; no failed sample is substituted with an older successful value.
     sensor_data::Snapshot readings;
     readings.ph = ph_ready ? drivers::ph::read() : sensor_data::Reading{};

@@ -3,12 +3,12 @@
 #include "application/sensor_manager/sensor_manager.h"
 #include "application/display_manager/display_manager.h"
 #include "application/data_store/data_store.h"
-#include "application/telemetry/telemetry.h"
+#include <cstring>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/queue.h"
 #include "application/pump_manager/pump_manager.h"
-#include "hal/test_console/test_console.h"
+#include "hal/serial/serial.h"
 #include "hal/timers_watchdog/timers_watchdog.h"
 #include "esp_task_wdt.h"
 #include "sdkconfig.h"
@@ -33,10 +33,8 @@ void monitor(void*)
     auto sensors = system_config::default_sensor_config();
     sensors.turbidity_enabled = test_turbidity_enabled;
     const auto display = system_config::default_display_config();
-    const bool sensors_ready = sensor_manager::init(sensors, display);
+    sensor_manager::init(sensors, display); // Publish each input's status even if another input fails.
     bool display_ready = display_manager::init(display, sensors);
-    telemetry::report_sensor_initialization(sensors_ready);
-    telemetry::report_display_status(display_ready);
     history.clear();
     while (true) {
         const auto started = hal::timers_watchdog::uptime_ms();
@@ -52,9 +50,7 @@ void monitor(void*)
                 status.fault ? "HW TEST FAULT" : status.running ? "HW TEST RUN" : "HW TEST IDLE",
                 status.running ? "TIMED PUMPS ON" : "PUMPS OFF / TEST")) {
             display_ready = false;
-            telemetry::report_display_status(false);
         }
-        telemetry::report_sensors(record.sensors);
         hal::timers_watchdog::delay_ms(system_config::default_config().sample_interval_ms);
     }
 }
@@ -63,7 +59,7 @@ void monitor(void*)
 [[noreturn]] void run()
 {
     const bool pumps_ready = pump_manager::init();
-    const bool console_ready = hal::test_console::init();
+    const bool console_ready = hal::serial::init();
     const bool watchdog_ready = esp_task_wdt_add(nullptr) == ESP_OK;
     samples = xQueueCreate(1, sizeof(sensor_data::Record));
     control_status = xQueueCreate(1, sizeof(ControlStatus));
@@ -81,10 +77,11 @@ void monitor(void*)
     bool was_connected = false;
     std::uint64_t last_byte_ms = 0;
     while (true) {
-        const auto now = hal::timers_watchdog::uptime_ms();
         sensor_data::Record latest;
         if (samples && xQueuePeek(samples, &latest, 0) == pdTRUE) controller.update(latest);
-        const bool connected = console_ready && hal::test_console::connected();
+        // Take the clock after the queue snapshot so a fresh record cannot look future-dated.
+        const auto now = hal::timers_watchdog::uptime_ms();
+        const bool connected = console_ready && hal::serial::connected();
         bool stopped = controller.tick(now);
         if (!connected && controller.running()) {
             controller.stop();
@@ -94,16 +91,13 @@ void monitor(void*)
             length = 0;
             discard_line = false;
             if (console_ready) {
-                hal::test_console::discard_input();
-                hal::test_console::reply(controller.status(now));
+                hal::serial::discard_input();
             }
         }
         if (connected && !was_connected) {
             length = 0;
             discard_line = false;
-            hal::test_console::discard_input();
-            hal::test_console::reply("INTEGRATED HARDWARE TEST: pH/EC/TFT/history + timed pumps; electrode power disconnected; help; ! stops");
-            hal::test_console::reply(controller.status(now));
+            hal::serial::discard_input();
         }
         was_connected = connected;
         if (length && now - last_byte_ms > 10000) {
@@ -111,25 +105,25 @@ void monitor(void*)
             discard_line = true; // An expired prefix must not turn its suffix into a command.
         }
         char bytes[32];
-        const int count = connected ? hal::test_console::read(bytes, sizeof(bytes)) : 0;
-        for (int i = 0; i < count; ++i) {
+        const int count = connected ? hal::serial::read(bytes, sizeof(bytes)) : 0;
+        const bool emergency = count > 0 && std::memchr(bytes, '!', count);
+        if (emergency) {
+            hal::serial::write_line(controller.stop());
+            length = 0;
+            discard_line = false; // The bench accepts a fresh command immediately after STOP.
+            hal::serial::discard_input();
+        }
+        for (int i = 0; !emergency && i < count; ++i) {
             const char byte = bytes[i];
             last_byte_ms = hal::timers_watchdog::uptime_ms();
-            if (byte == '!') {
-                hal::test_console::reply(controller.stop());
-                length = 0;
-                discard_line = false;
-                hal::test_console::discard_input();
-                break;
-            }
             if (byte == '\r' || byte == '\n') {
                 if (!discard_line && length) {
                     line[length] = '\0';
                     const bool was_running = controller.running();
-                    hal::test_console::reply(controller.command(line, last_byte_ms));
+                    hal::serial::write_line(controller.command(line, last_byte_ms));
                     length = 0;
                     if (was_running && !controller.running()) {
-                        hal::test_console::discard_input();
+                        hal::serial::discard_input();
                         break;
                     }
                 }
@@ -139,7 +133,7 @@ void monitor(void*)
                 if (byte < 32 || byte > 126 || length + 1 >= sizeof(line)) {
                     length = 0;
                     discard_line = true;
-                    hal::test_console::reply("ERROR: invalid/overlong line; send Enter and retry");
+                    hal::serial::write_line("ERROR: invalid/overlong line; send Enter and retry");
                 } else {
                     line[length++] = byte;
                 }

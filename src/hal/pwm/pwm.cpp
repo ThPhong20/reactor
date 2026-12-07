@@ -2,7 +2,7 @@
 
 #include "driver/ledc.h"
 #include "driver/gpio.h"
-#include "esp_log.h"
+#include "esp_err.h"
 
 #include <array>
 #include <cmath>
@@ -19,12 +19,9 @@ constexpr unsigned duty_steps = 1U << static_cast<unsigned>(resolution);
 std::array<bool, LEDC_CHANNEL_MAX> configured{};
 bool timer_ready = false;
 
-// Log a PWM SDK error and return whether the call succeeded.
+// Propagate SDK failures to the caller for per-device status reporting.
 bool checked(esp_err_t error)
 {
-    if (error != ESP_OK) {
-        ESP_LOGE("pump_pwm", "%s", esp_err_to_name(error));
-    }
     return error == ESP_OK;
 }
 } // namespace
@@ -85,7 +82,7 @@ bool set_duty(unsigned channel, float percent)
     // approximately 90.04 us. At this resolution, 1024 is the full-on setting.
     const auto duty = static_cast<std::uint32_t>(std::lround(percent * duty_steps / 100.0f));
     // Setting duty writes the new value; update_duty applies it and resumes a
-    // stopped channel. Keep both calls in the same application task.
+    // stopped channel. Serialize both calls with the application control lock.
     return checked(ledc_set_duty(mode, static_cast<ledc_channel_t>(channel), duty)) &&
            checked(ledc_update_duty(mode, static_cast<ledc_channel_t>(channel)));
 }

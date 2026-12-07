@@ -4,6 +4,8 @@
 namespace drivers::tft {
 namespace {
 bool ready = false;
+bool frame_valid = false;
+display_data::Frame previous{}; // Cache row text and color, not a second pixel framebuffer.
 // Static workspace avoids placing the 11.25 KiB strip on the main task stack.
 display_data::Pixels pixels{};
 constexpr int glyph_width = 5;
@@ -85,15 +87,18 @@ void draw(const display_data::Row& row)
 // Initialize the LCD hardware and remember its readiness.
 bool init(const system_config::DisplayConfig& config)
 {
+    frame_valid = false;
     ready = hal::lcd::init(config);
     return ready;
 }
 
-// Transfer all text rows and enable the panel after a complete frame.
+// Draw every row at startup, then transfer only rows whose text or color changed.
 bool show(const display_data::Frame& frame)
 {
     if (!ready) return false;
     for (std::size_t row = 0; row < frame.size(); ++row) {
+        if (frame_valid && frame[row].text == previous[row].text && frame[row].tone == previous[row].tone)
+            continue;
         draw(frame[row]);
         if (!hal::lcd::write_row(static_cast<int>(row), pixels)) {
             ready = false;
@@ -102,6 +107,10 @@ bool show(const display_data::Frame& frame)
     }
     // The first complete frame is written before the panel becomes visible.
     ready = hal::lcd::enable();
+    if (ready) {
+        previous = frame;
+        frame_valid = true;
+    }
     return ready;
 }
 } // namespace drivers::tft

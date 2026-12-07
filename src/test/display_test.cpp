@@ -18,6 +18,7 @@ unsigned enables = 0;
 bool init_ok = true;
 bool enable_ok = true;
 int fail_row = -1;
+std::vector<int> changed_rows;
 std::vector<display_data::Pixels> drawn;
 // Fail the test immediately when a required condition is false.
 void require(bool condition, const char* message)
@@ -46,7 +47,8 @@ bool init(const system_config::DisplayConfig&) { ++init_calls; return init_ok; }
 // Capture rendered pixels and optionally fail the selected row.
 bool write_row(int row, const display_data::Pixels& pixels)
 {
-    require(row == static_cast<int>(writes % 10), "rows must cover panel in order");
+    if (writes < 10) require(row == static_cast<int>(writes), "initial frame must cover panel in order");
+    changed_rows.push_back(row);
     ++writes;
     drawn.push_back(pixels);
     return row != fail_row;
@@ -173,9 +175,16 @@ int main(int argc, char** argv)
     require(display::update(record, 1000) && writes == 10 && enables == 1, "full screen delivered");
     require(std::count(drawn[2].begin(), drawn[2].end(), 0x07e0) > 0, "calibrated reading drawn green");
     require(std::count(drawn[4].begin(), drawn[4].end(), 0xffe0) > 0, "estimate drawn yellow");
+    require(display::update(record, 1000) && writes == 10, "identical frame needs no SPI transfers");
+    changed_rows.clear();
     record.sensors.ph.status = Status::AdcError;
-    require(display::update(record, 2000) && writes == 20, "screen updates after sensor failure");
-    require(std::count(drawn[12].begin(), drawn[12].end(), 0x07e0) == 0 &&
-            std::count(drawn[12].begin(), drawn[12].end(), 0xf800) > 0, "old green value erased, red error shown");
+    require(display::update(record, 2000) && changed_rows == std::vector<int>{2, 3},
+            "only the failed sensor value and status need a transfer");
+    require(std::count(drawn[10].begin(), drawn[10].end(), 0x07e0) == 0 &&
+            std::count(drawn[10].begin(), drawn[10].end(), 0xf800) > 0, "old green value erased, red error shown");
+    changed_rows.clear();
+    record.sensors.ec.status = Status::Ok; // Identical EC digits, now green instead of yellow.
+    require(display::update(record, 2000) && changed_rows == std::vector<int>{4, 5},
+            "a color change must redraw the value even when its text is unchanged");
     return 0;
 }

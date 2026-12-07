@@ -38,7 +38,7 @@ SensorConfig default_sensor_config()
     // EC DFR0300 V2 K=1: output -> 10k -> GPIO10 (ADC1 channel 9) -> 20k -> GND.
     // Restore EC board voltage by multiplying the ADC pin voltage by 1.5.
     // GPIO4/5/6 remain reserved for pumps. Temperature defaults to MANUAL 25 C.
-    // Reserve GPIO11 for turbidity, pending verified board voltage/calibration.
+    // TS-300B GPIO11: verified 10k/10k divider; report voltage until NTU calibration.
     return {{8, {}}, {10, 1.5f, 25.0f, {}}, 11};
 }
 

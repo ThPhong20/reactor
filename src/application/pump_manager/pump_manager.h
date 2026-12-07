@@ -2,7 +2,7 @@
 
 #include "common/system_config.h"
 
-// Coordinate inlet, outlet 1, and outlet 2. Call only from the application task.
+// Coordinate inlet, outlet 1, and outlet 2. Normal firmware callers hold app::control_mutex() after startup.
 namespace app::pump_manager {
 
 using Pump = system_config::Pump;

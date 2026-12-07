@@ -109,8 +109,8 @@ last frame frozen. Check that the seconds value keeps advancing.
 - `driver/tft/`: renders a small 5x7 font at double size in ten rows.
 - `hal/lcd/`: owns the SPI2 bus, ST7789 commands, DMA buffer, and completion wait.
 
-The renderer clears each strip before drawing, so shorter values erase old
-digits. It uses a static 11.25 KiB strip and the HAL uses another 11.25 KiB DMA
+The renderer caches the last frame’s text and colors. It draws all ten rows at
+boot, then redraws only changed rows. Clearing each changed strip erases old digits. It uses a static 11.25 KiB strip and the HAL uses another 11.25 KiB DMA
 strip, keeping large buffers off the main task's stack. The initial frame is
 written before enabling the panel.
 

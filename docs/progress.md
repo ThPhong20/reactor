@@ -1,3 +1,11 @@
+> **2026-11-30 firmware review.** The USB task supervises manual pump timers and STOP.
+> The monitor handles calibration, samples all three inputs and redraws changed TFT rows.
+> See the [current architecture](architecture.md) and [review findings](code_review.md).
+> Physical STOP timing for this revision still needs measurement.
+
+> Update 2026-11-18: normal firmware now enables TS-300B voltage acquisition on GPIO11
+> with the verified 10k/10k divider (gain 2). NTU calibration remains pending.
+
 > Latest physical capture, 2026-11-13: all three inputs now report readings:
 > pH about 5.98, EC about 19.5 mS/cm, TS-300B board voltage about 1.52 V.
 > No voltage errors in the approximately 12-second capture. pH/EC calibration,
