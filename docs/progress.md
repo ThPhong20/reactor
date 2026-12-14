@@ -1,3 +1,9 @@
+> **2026-12-14 dashboard update.** The normal firmware has an optional mobile
+> dashboard for live system and sensor status, with Excel export of up to 60
+> readings. LAN and hotspot builds, 86 host tests, and browser checks passed.
+> Phone connectivity and turbidity sampling with Wi-Fi active still need
+> board verification. [Dashboard guide](web_dashboard.md)
+
 > **2026-11-30 firmware review.** The USB task supervises manual pump timers and STOP.
 > The monitor handles calibration, samples all three inputs and redraws changed TFT rows.
 > See the [current architecture](architecture.md) and [review findings](code_review.md).
@@ -24,22 +30,18 @@
 
 # Development progress
 
-Updated: 2026-11-03
+Last updated 2026-12-14
 
 ## Current stage
 
 The Gen2 monitoring software is partially implemented for the ESP32-S3 DevKitC-1 N16R8.
-It reads pH and EC, stores recent samples, and sends readings to the TFT and
-serial monitor. Pump control APIs are implemented, but the main loop keeps
+It reads pH, EC, and turbidity board voltage, stores recent samples, and can
+report them through the TFT, serial monitor, and mobile dashboard. Pump control APIs are implemented, but the main loop keeps
 pumps off. The FSM sequence is implemented and tested in simulation; real
 operation is blocked by missing readiness and hardware-control integration.
 
-Overall completion is estimated at about 65%. This is an engineering estimate,
-not a measured acceptance score. Repeating the simulation confirms existing
-behavior; it does not complete the remaining hardware or sensor work.
-
 EC and turbidity are required sensors. EC also supplies the planned theoretical-pH
-calculation. Required turbidity acquisition and theoretical pH are still pending;
+calculation. Turbidity conversion to NTU and theoretical pH are still pending;
 the existing pH reading is measured by the pH electrode.
 
 Software build/test success does not mean the complete system has been tested

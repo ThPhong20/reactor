@@ -14,7 +14,7 @@ HARDWARE_ARGS = -B "$(HARDWARE_BUILD_DIR)" $(PORT_ARGS) -D IDF_TARGET=esp32s3 -D
 	-D SDKCONFIG="$(HARDWARE_BUILD_DIR)/sdkconfig" \
 	-D SDKCONFIG_DEFAULTS="sdkconfig.defaults.esp32s3;sdkconfig.defaults.hardware-test"
 
-.PHONY: all build flash monitor clean hardware-build hardware-flash hardware-monitor check
+.PHONY: all build flash monitor menuconfig clean hardware-build hardware-flash hardware-monitor check
 
 all: build
 
@@ -26,6 +26,9 @@ flash:
 
 monitor:
 	$(IDF) $(IDF_ARGS) monitor
+
+menuconfig:
+	$(IDF) $(IDF_ARGS) menuconfig
 
 clean:
 	$(IDF) $(IDF_ARGS) fullclean

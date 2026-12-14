@@ -3,6 +3,9 @@
 #include "application/calibration_console/calibration_console.h"
 #include "application/calibration_console/manual_pumps.h"
 #include <cstdio>
+#ifdef REACTOR_WEB_ENABLED
+#include "application/web_dashboard/dashboard.h"
+#endif
 #endif
 
 #include "application/data_store/data_store.h"
@@ -57,6 +60,21 @@ state_machine::State reactor_state()
     return reactor.state();
 }
 
+bool latest_reading(sensor_data::Record& out, state_machine::State& state)
+{
+    std::lock_guard<std::recursive_mutex> lock(controls);
+    state = reactor.state();
+    return history.latest(out);
+}
+
+std::size_t copy_history(HistorySnapshot& out)
+{
+    std::lock_guard<std::recursive_mutex> lock(controls);
+    const auto count = history.size();
+    for (std::size_t i = 0; i < count; ++i) history.newest(count - 1 - i, out[i]);
+    return count;
+}
+
 // Handle one FSM event and report the result on serial.
 bool command(state_machine::Event event)
 {
@@ -100,6 +118,9 @@ void init()
     std::printf("Reactor initialized: pump PWM=%s, sensors=%s, TFT=%s. Commands use native USB.\n",
                 pumps_ready ? "ready" : "failed", sensors_ready ? "ready" : "check inputs",
                 display_ready ? "ready" : "unavailable");
+#endif
+#if defined(ESP_PLATFORM) && defined(REACTOR_WEB_ENABLED)
+    web_dashboard::start();
 #endif
     // Hardware interlocks and electrolysis power control remain unimplemented.
 }

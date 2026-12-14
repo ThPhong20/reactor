@@ -7,7 +7,7 @@
 namespace app::data_store {
 
 // Fixed-size RAM history: oldest sample is overwritten when full. No flash wear
-// or heap allocation. Call only from the application task; not thread-safe.
+// or heap allocation. Callers must synchronize concurrent access.
 class Store {
 public:
     static constexpr std::size_t capacity = 60;

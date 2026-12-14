@@ -1,0 +1,31 @@
+menu "Reactor web dashboard"
+
+config REACTOR_WEB_DASHBOARD
+    bool "Enable the local sensor dashboard"
+    default n
+
+if REACTOR_WEB_DASHBOARD
+
+choice REACTOR_WEB_MODE
+    prompt "Wi-Fi mode"
+    default REACTOR_WEB_STATION
+
+config REACTOR_WEB_STATION
+    bool "Join an existing 2.4 GHz Wi-Fi network"
+
+config REACTOR_WEB_AP
+    bool "Create a password-protected Wi-Fi hotspot"
+
+endchoice
+
+config REACTOR_WEB_SSID
+    string "Network name (SSID)"
+    default "Yuan-Reactor" if REACTOR_WEB_AP
+    default ""
+
+config REACTOR_WEB_PASSWORD
+    string "Wi-Fi password (8–63 characters)"
+    default ""
+
+endif
+endmenu

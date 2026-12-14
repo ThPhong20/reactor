@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yuan Reactor | Sensor monitoring</title>
+<style>
+  * { box-sizing: border-box; }
+  :root { color-scheme: light; }
+  body { margin: 0; background: #f5f6f8; color: #192433; font: 15px/1.45 calibri, sans-serif; }
+  .topbar { background: #fff; border-bottom: 1px solid #d7dde5; }
+  .topbar-inner, main { width: min(1160px, 100%); margin: auto; padding-inline: 28px; }
+  .topbar-inner { min-height: 54px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .site-name { font-weight: 700; }
+  main { padding-block: 30px; }
+  header { display: flex; gap: 14px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 22px; }
+  h1, h2, p { margin: 0; }
+  h1 { font-size: 1.75rem; line-height: 1.2; letter-spacing: -.025em; }
+  h2 { font-size: .98rem; font-weight: 700; }
+  .export { background: #233e60; color: #fff; border: 1px solid #233e60; border-radius: 4px; padding: 8px 13px; font: inherit; font-weight: 650; cursor: pointer; }
+  .export:hover { background: #162e4c; }
+  .export:focus-visible { outline: 3px solid #346baf; outline-offset: 3px; }
+  .system, article { background: #fff; border: 1px solid #d7dde5; border-radius: 4px; }
+  .system { margin-bottom: 18px; }
+  .system h2, article h2 { padding: 11px 15px; background: #eef1f5; border-bottom: 1px solid #d7dde5; }
+  dl { margin: 0; }
+  .system dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .system dl > div { padding: 10px 15px; }
+  .system dl > div + div { border-left: 1px solid #d7dde5; }
+  dt, .unit, .scope { color: #475568; font-size: .85rem; }
+  dd { margin: 0; font-weight: 620; font-variant-numeric: tabular-nums; }
+  .sensors { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .measure { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; padding: 16px 15px; }
+  .value { font: 650 2rem/1.1 ui-monospace, monospace; }
+  .sensor-details > div { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 9px 15px; border-top: 1px solid #e3e7ed; }
+  .sensor-details dd { text-align: right; }
+  .good { color: #16603f; }
+  .warn { color: #804f13; }
+  .export:disabled { opacity: .65; cursor: wait; }
+  .scope { margin-top: 14px; }
+  @media (max-width: 700px) {
+    .topbar-inner, main { padding-inline: 16px; }
+    main { padding-block: 20px; }
+    .sensors { grid-template-columns: 1fr; }
+    .system dl { grid-template-columns: 1fr; }
+    .system dl > div { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+    .system dl > div + div { border-left: 0; border-top: 1px solid #d7dde5; }
+  }
+</style>
+<script src="/workbook.js" defer></script>
+<script src="/dashboard.js" defer></script>
+</head>
+<body>
+<div class="topbar">
+  <div class="topbar-inner">
+    <span class="site-name">Yuan Reactor</span>
+    
+  </div>
+</div>
+<main>
+  <header>
+    <h1>Sensor monitoring</h1>
+    <button class="export" type="button" id="export">Export Excel (.xlsx)</button>
+  </header>
+  <section class="system" aria-labelledby="system-title">
+    <h2 id="system-title">System status</h2>
+    <dl>
+      <div><dt>Wi-Fi connection</dt><dd id="connection">Connecting</dd></div>
+      <div><dt>Reactor state</dt><dd id="reactor-state">—</dd></div>
+      <div><dt>Sample age</dt><dd id="sample-age">—</dd></div>
+    </dl>
+  </section>
+  <section class="sensors" aria-label="Sensor readings">
+    <article>
+      <h2>pH</h2>
+      <p class="measure"><span class="value"><span id="ph">—</span></span><span class="unit">pH</span></p>
+      <dl class="sensor-details">
+        <div><dt>Sensor status</dt><dd id="ph-status">—</dd></div>
+        <div><dt>Board output</dt><dd id="ph-mv">—</dd></div>
+      </dl>
+    </article>
+    <article>
+      <h2>Electrical conductivity (EC)</h2>
+      <p class="measure"><span class="value"><span id="ec">—</span></span><span class="unit">mS/cm</span></p>
+      <dl class="sensor-details">
+        <div><dt>Sensor status</dt><dd id="ec-status">—</dd></div>
+        <div><dt>Temperature input</dt><dd id="ec-temp">—</dd></div>
+      </dl>
+    </article>
+    <article>
+      <h2>Turbidity</h2>
+      <p class="measure"><span class="value"><span id="turb">—</span></span><span class="unit">V</span></p>
+      <dl class="sensor-details">
+        <div><dt>Sensor status</dt><dd id="turb-status">—</dd></div>
+        <div><dt>Measurement</dt><dd>Board output</dd></div>
+      </dl>
+    </article>
+  </section>
+  <p class="scope">Excel export includes up to 60 stored readings.</p>
+  <p class="scope" id="export-status" role="status"></p>
+</main>
+</body>
+</html>

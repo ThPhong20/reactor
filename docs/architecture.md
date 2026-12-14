@@ -1,6 +1,6 @@
 # Reactor firmware architecture
 
-The ESP32-S3 DevKitC-1 N16R8 runs two application tasks in normal operation. The monitoring task owns the sensors, their calibration, sample history and TFT. A priority-3 FreeRTOS task handles USB input and the three manual pump timers. At boot the firmware commands zero duty on all pumps and evaluates the reactor state machine. [Entry point](../src/main.cpp) · [Startup and monitoring loop](../src/application/app.cpp)
+The ESP32-S3 DevKitC-1 N16R8 uses two tasks for monitoring and serial control. The monitoring task owns the sensors, their calibration, sample history and TFT. A priority-3 FreeRTOS task handles USB input and the three manual pump timers. At boot the firmware commands zero duty on all pumps and evaluates the reactor state machine. [Entry point](../src/main.cpp) · [Startup and monitoring loop](../src/application/app.cpp)
 
 ```mermaid
 flowchart LR
@@ -11,6 +11,8 @@ flowchart LR
     History --> FSM[Reactor state machine]
     History --> TFT[TFT changed rows]
     History --> Stream[Optional serial reports]
+    History --> Web[Optional HTTP server task]
+    Web --> Phone[Phone dashboard and Excel export]
     Monitor --> NVS[Saved calibration]
     Console -->|manual pump commands| Pumps[Pump manager]
     FSM -->|coordinated start or shutdown| Pumps
@@ -37,12 +39,18 @@ flowchart LR
 | Reactor states, readiness checks and output order | [state_machine.cpp](../src/application/state_machine/state_machine.cpp) |
 | Device wiring, operating duties, calibration limits | [system_config.h](../src/common/system_config.h) and [system_config.cpp](../src/common/system_config.cpp) |
 | Sensor snapshots, timestamps and per-input status | [sensor_manager](../src/application/sensor_manager/) and [data_store](../src/application/data_store/) |
+| Optional Wi-Fi dashboard, read-only HTTP endpoints and browser export | [Web dashboard](../src/application/web_dashboard/) |
 | Display labels and units, then text rendering | [display_manager](../src/application/display_manager/) and [TFT driver](../src/driver/tft/) |
 | Device conversions and outputs, then ESP-IDF peripheral calls | [Drivers](../src/driver/) and [hardware abstraction](../src/hal/) |
 
 ## Sensors, storage and outputs
 
 Each monitoring cycle timestamps the start of acquisition, reads the enabled inputs and saves a snapshot with each input's status. RAM holds the latest 60 records, including failures, until restart. The monitor evaluates the FSM with the latest snapshot and updates the TFT. The first frame fills the screen. Subsequent updates transfer only rows with changed text or color. [Sensor storage and display](display.md)
+
+When Wi-Fi monitoring is enabled, the ESP-IDF HTTP server runs in its own task.
+It copies the latest record or the current history under the shared control lock
+and releases the lock before sending data. The phone builds the Excel workbook
+from the history response. [Wi-Fi setup and export](web_dashboard.md)
 
 | Peripheral | GPIO | Configuration |
 | --- | --- | --- |

@@ -9,19 +9,20 @@ confirmed for this project. The sibling bench project is unchanged.
 
 ```mermaid
 flowchart LR
-    Sensors[pH and EC drivers] --> Manager[Sensor manager]
+    Sensors[pH, EC, and turbidity drivers] --> Manager[Sensor manager]
     Manager --> Store[RAM history: 60 samples]
     Store --> Display[Display manager]
     Display --> Driver[TFT text renderer]
     Driver --> HAL[LCD HAL: SPI2 / ST7789]
     HAL --> TFT[240 x 240 TFT]
     Store --> Serial[Serial telemetry]
+    Store --> Dashboard[Optional phone dashboard and Excel export]
 ```
 
 `src/common/sensor_data.h` defines three layers of data:
 
 - `Reading`: status, raw ADC count, pin voltage, sensor-board voltage, value.
-- `Snapshot`: pH, EC25 in mS/cm, turbidity in NTU, and the manual EC temperature.
+- `Snapshot`: pH, EC25 in mS/cm, turbidity board voltage and status, and the manual EC temperature.
 - `Record`: one snapshot, sample time in milliseconds since boot, sample number.
 
 `src/application/data_store/` keeps the most recent 60 records in a fixed RAM
@@ -30,13 +31,13 @@ sampling rate this is roughly one minute of history. All fields, including
 failed readings, are copied into the store. The next failed sample never
 silently reuses an earlier good measurement.
 
-The store exposes `latest()` and `newest(age)` (age 0 is newest). It currently
-belongs to the main application task, which also updates the display and serial
-output. The store and display APIs are not thread-safe: add synchronization
-before moving reads/writes to separate tasks.
+The monitoring task writes the store and updates the display and serial output.
+The optional HTTP server copies records through application functions that hold
+the control lock while reading. It releases the lock before sending the copy.
 
-This is RAM storage, not an SD-card or flash data log. Power loss/restart clears
-the history. There is no wall-clock timestamp or history-browsing UI yet.
+The history lives in RAM and clears on restart or power loss. The dashboard can
+export up to 60 records as an Excel workbook. Each sample is timestamped in
+milliseconds since boot. [Mobile dashboard and export](web_dashboard.md)
 
 ## Display wiring
 

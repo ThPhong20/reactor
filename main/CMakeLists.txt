@@ -39,6 +39,10 @@ idf_component_register(
         "../src/hal/lcd/lcd.cpp"
     INCLUDE_DIRS "../src"
     PRIV_REQUIRES
+        esp_wifi
+        esp_event
+        esp_netif
+        esp_http_server
         nvs_flash
         esp_adc
         esp_lcd
@@ -55,4 +59,13 @@ idf_component_register(
 
 if(REACTOR_HARDWARE_TEST)
     target_compile_definitions(${COMPONENT_LIB} PRIVATE REACTOR_HARDWARE_TEST=1)
+endif()
+
+if(CONFIG_REACTOR_WEB_DASHBOARD AND NOT REACTOR_HARDWARE_TEST)
+    set(web_dir "${CMAKE_CURRENT_SOURCE_DIR}/../src/application/web_dashboard")
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE REACTOR_WEB_ENABLED=1)
+    target_sources(${COMPONENT_LIB} PRIVATE "${web_dir}/dashboard.cpp" "${web_dir}/http.cpp")
+    foreach(asset dashboard.html dashboard.js workbook.js)
+        target_add_binary_data(${COMPONENT_LIB} "${web_dir}/${asset}" TEXT)
+    endforeach()
 endif()

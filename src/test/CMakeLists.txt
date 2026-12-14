@@ -131,3 +131,10 @@ target_compile_options(calibration_console_test PRIVATE -Wall -Wextra -Werror)
 foreach(scenario timers stop fsm_stop disconnect expiry invalid calibration calibration_inputs queue_wait storage_failure stream ownership pump_failure)
     add_test(NAME console_${scenario} COMMAND calibration_console_test ${scenario})
 endforeach()
+
+add_executable(ph_ec_reference_test ph_ec_reference_test.cpp
+    ../driver/ph/ph.cpp ../driver/ec/ec.cpp)
+target_include_directories(ph_ec_reference_test PRIVATE ..)
+target_compile_features(ph_ec_reference_test PRIVATE cxx_std_17)
+target_compile_options(ph_ec_reference_test PRIVATE -Wall -Wextra -Werror)
+add_test(NAME ph_ec_reference COMMAND ph_ec_reference_test)
