@@ -54,6 +54,20 @@ void monitor(void*)
         hal::timers_watchdog::delay_ms(system_config::default_config().sample_interval_ms);
     }
 }
+// Keep the queues only if the monitoring task can use them.
+bool start_monitor()
+{
+    samples = xQueueCreate(1, sizeof(sensor_data::Record));
+    if (!samples) return false;
+    control_status = xQueueCreate(1, sizeof(ControlStatus));
+    if (control_status && xTaskCreate(monitor, "hardware_monitor", 8192, nullptr, 1, nullptr) == pdPASS)
+        return true;
+    if (control_status) vQueueDelete(control_status);
+    vQueueDelete(samples);
+    control_status = nullptr;
+    samples = nullptr;
+    return false;
+}
 } // namespace
 // Poll bounded serial batches and deadlines from the single actuator owner task.
 [[noreturn]] void run()
@@ -61,12 +75,9 @@ void monitor(void*)
     const bool pumps_ready = pump_manager::init();
     const bool console_ready = hal::serial::init();
     const bool watchdog_ready = esp_task_wdt_add(nullptr) == ESP_OK;
-    samples = xQueueCreate(1, sizeof(sensor_data::Record));
-    control_status = xQueueCreate(1, sizeof(ControlStatus));
     // The control task must remain runnable while the monitor waits for I/O.
     vTaskPrioritySet(nullptr, 3);
-    const bool monitor_ready = samples && control_status &&
-        xTaskCreate(monitor, "hardware_monitor", 8192, nullptr, 1, nullptr) == pdPASS;
+    const bool monitor_ready = start_monitor();
     Session controller({pump_manager::set_manual_duty, pump_manager::stop_all},
                        pumps_ready && console_ready && watchdog_ready && monitor_ready,
                        test_turbidity_enabled);

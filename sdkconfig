@@ -987,6 +987,13 @@ CONFIG_PARTITION_TABLE_MD5=y
 # end of Partition Table
 
 #
+# Reactor web dashboard
+#
+# default:
+# CONFIG_REACTOR_WEB_DASHBOARD is not set
+# end of Reactor web dashboard
+
+#
 # Compiler options
 #
 # default:

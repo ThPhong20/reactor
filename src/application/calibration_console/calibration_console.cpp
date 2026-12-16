@@ -22,7 +22,13 @@ namespace
 using drivers::serial::write_line;
 constexpr int poll_interval_ms = 20;
 constexpr int64_t input_timeout_us = 5000000;
+struct QueuedRequest {
+    calibration::Request request;
+    std::uint32_t ticket;
+};
 QueueHandle_t requests = nullptr;
+CalibrationResult last_result;
+std::uint32_t next_ticket = 0;
 std::atomic<bool> stream_enabled{false};
 std::atomic<bool> calibration_pending{false};
 bool usb_ready = false;
@@ -43,15 +49,7 @@ void queue_calibration(const Arguments& args)
         return;
     }
     std::lock_guard<std::recursive_mutex> lock(app::control_mutex());
-    if (app::reactor_state() != state_machine::State::Idle || busy()) {
-        write_line("ERROR: calibration requires IDLE, stopped pumps and no pending request");
-        return;
-    }
-    calibration_pending = true;
-    if (xQueueSend(requests, &request, 0) != pdTRUE) {
-        calibration_pending = false;
-        write_line("ERROR: calibration queue unavailable");
-    }
+    if (const char* error = submit(request)) write_line(error);
 }
 
 // Parse the line once. Pump writes share the FSM lock and sensor work goes through the queue.
@@ -115,10 +113,11 @@ void accept(char c)
 // Keep USB and timed pump stops runnable while the monitor waits on ADC, NVS or SPI.
 void console_task(void*)
 {
+    const auto interval = std::max<TickType_t>(1, pdMS_TO_TICKS(poll_interval_ms));
     TickType_t wake = xTaskGetTickCount();
     while (true) {
         poll_input();
-        vTaskDelayUntil(&wake, pdMS_TO_TICKS(poll_interval_ms));
+        vTaskDelayUntil(&wake, interval);
     }
 }
 } // namespace
@@ -133,9 +132,10 @@ void init()
 
 void start()
 {
-    if (!usb_ready)
-        return;
-    requests = xQueueCreate(1, sizeof(calibration::Request));
+#ifndef REACTOR_WEB_ENABLED
+    if (!usb_ready) return;
+#endif
+    requests = xQueueCreate(1, sizeof(QueuedRequest));
     if (!requests) {
         write_line("ERROR: calibration queue unavailable; serial control disabled");
     } else if (xTaskCreate(console_task, "serial_control", 4096, nullptr, 3, nullptr) != pdPASS) {
@@ -147,13 +147,34 @@ void start()
 
 bool streaming() { return stream_enabled.load(); }
 
-bool busy() { return manual_pumps::active() || calibration_pending.load(); }
+bool busy() { return manual_pumps::active() || calibration_active(); }
+
+bool ready() { return requests != nullptr; }
+
+bool calibration_active() { return calibration_pending.load(); }
+
+const char* submit(const calibration::Request& request, std::uint32_t* ticket)
+{
+    if (!requests) return "ERROR: calibration queue unavailable";
+    if (app::reactor_state() != state_machine::State::Idle || busy())
+        return "ERROR: calibration requires IDLE, stopped pumps and no pending request";
+    if (ticket && ++next_ticket == 0) ++next_ticket;
+    const QueuedRequest queued{request, ticket ? next_ticket : 0};
+    calibration_pending = true;
+    if (xQueueSend(requests, &queued, 0) != pdTRUE) {
+        calibration_pending = false;
+        return "ERROR: calibration queue unavailable";
+    }
+    if (ticket) *ticket = queued.ticket;
+    return nullptr;
+}
+
+CalibrationResult last_calibration() { return last_result; }
 
 void poll_input()
 {
-    if (!usb_ready || !requests)
-        return;
-    const bool present = hal::serial::connected();
+    if (!requests) return;
+    const bool present = usb_ready && hal::serial::connected();
     {
         std::lock_guard<std::recursive_mutex> lock(app::control_mutex());
         manual_pumps::tick(present);
@@ -200,14 +221,20 @@ void poll(int wait_ms)
     }
     // Round short waits up to one tick so the monitoring task yields near its deadline.
     const TickType_t ticks = wait_ms > 0 ? std::max<TickType_t>(1, pdMS_TO_TICKS(wait_ms)) : 0;
-    calibration::Request request;
-    if (xQueueReceive(requests, &request, ticks) != pdTRUE)
-        return;
-    // The reservation blocks START through completion, even while NVS or ADC is slow.
-    if (app::reactor_state() == state_machine::State::Idle)
-        calibration::execute(request);
-    else
-        write_line("ERROR: calibration requires IDLE");
+    QueuedRequest job;
+    if (xQueueReceive(requests, &job, ticks) != pdTRUE) return;
+
+    CalibrationResult result;
+    result.ticket = job.ticket;
+    if (app::reactor_state() == state_machine::State::Idle) {
+        result.has_sample = job.ticket && job.request.action == calibration::Action::Read;
+        result.message = calibration::execute(job.request, result.has_sample ? &result.sample : nullptr);
+    } else {
+        result.message = "ERROR: calibration requires IDLE";
+    }
+    if (!job.ticket && result.message) write_line(result.message);
+    std::lock_guard<std::recursive_mutex> lock(app::control_mutex());
+    if (job.ticket) last_result = result;
     calibration_pending = false;
 }
 } // namespace app::calibration_console

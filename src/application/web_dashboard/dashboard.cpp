@@ -6,8 +6,10 @@
 #include "esp_netif.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
+#include "esp_wifi_default.h"
 #include "sdkconfig.h"
 
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 
@@ -16,6 +18,8 @@ namespace {
 constexpr char tag[] = "reactor_web";
 constexpr char ssid[] = CONFIG_REACTOR_WEB_SSID;
 constexpr char password[] = CONFIG_REACTOR_WEB_PASSWORD;
+constexpr std::uint64_t retry_delay_us = 5000000;
+esp_timer_handle_t station_retry = nullptr;
 #ifdef CONFIG_REACTOR_WEB_AP
 constexpr bool hotspot = true;
 #else
@@ -37,32 +41,32 @@ void connect(void*)
     if (esp_wifi_connect() != ESP_OK) ESP_LOGW(tag, "Could not start Wi-Fi connection");
 }
 
-void station_event(void* context, esp_event_base_t base, int32_t id, void* data)
+void station_event(void*, esp_event_base_t base, int32_t id, void* data)
 {
     if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
         announce(static_cast<ip_event_got_ip_t*>(data)->ip_info.ip);
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
         connect(nullptr);
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
-        esp_timer_start_once(static_cast<esp_timer_handle_t>(context), 5000000);
+        esp_timer_start_once(station_retry, retry_delay_us);
     }
 }
 
 esp_err_t setup_station()
 {
-    esp_timer_handle_t retry = nullptr;
     esp_timer_create_args_t args{};
     args.callback = connect;
     args.name = "web_wifi_retry";
-    auto result = esp_timer_create(&args, &retry);
+    auto result = esp_timer_create(&args, &station_retry);
     if (result != ESP_OK) return result;
-    result = esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, station_event, retry);
+    result = esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, station_event, nullptr);
     if (result == ESP_OK) {
         result = esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, station_event, nullptr);
         if (result == ESP_OK) return ESP_OK;
         esp_event_handler_unregister(WIFI_EVENT, ESP_EVENT_ANY_ID, station_event);
     }
-    esp_timer_delete(retry);
+    esp_timer_delete(station_retry);
+    station_retry = nullptr;
     return result;
 }
 
@@ -89,17 +93,44 @@ esp_err_t configure_wifi()
     return esp_wifi_set_config(hotspot ? WIFI_IF_AP : WIFI_IF_STA, &config);
 }
 
-esp_err_t initialize(esp_netif_t*& interface)
+// Use checked attachment APIs so optional Wi-Fi cannot abort monitor startup.
+esp_err_t attach_interface(esp_netif_t*& interface)
+{
+    const esp_netif_config_t ap = ESP_NETIF_DEFAULT_WIFI_AP();
+    const esp_netif_config_t station = ESP_NETIF_DEFAULT_WIFI_STA();
+    interface = esp_netif_new(hotspot ? &ap : &station);
+    if (!interface) return ESP_ERR_NO_MEM;
+    const auto result = hotspot ? esp_netif_attach_wifi_ap(interface)
+                                : esp_netif_attach_wifi_station(interface);
+    if (result != ESP_OK) return result;
+    return hotspot ? esp_wifi_set_default_wifi_ap_handlers()
+                   : esp_wifi_set_default_wifi_sta_handlers();
+}
+
+esp_err_t initialize(esp_netif_t*& interface, bool& wifi_initialized)
 {
     auto result = esp_netif_init();
     if (result != ESP_OK) return result;
     result = esp_event_loop_create_default();
     if (result != ESP_OK) return result;
-    interface = hotspot ? esp_netif_create_default_wifi_ap() : esp_netif_create_default_wifi_sta();
+    result = attach_interface(interface);
+    if (result != ESP_OK) return result;
     wifi_init_config_t config = WIFI_INIT_CONFIG_DEFAULT();
-    config.nvs_enable = false; // Wi-Fi does not write credentials to calibration storage.
+    config.nvs_enable = false;
     result = esp_wifi_init(&config);
-    return result == ESP_OK ? configure_wifi() : result;
+    wifi_initialized = result == ESP_OK;
+    return wifi_initialized ? configure_wifi() : result;
+}
+
+// Unregister station callbacks before releasing their retry timer.
+void stop_station_retry()
+{
+    if (!station_retry) return;
+    esp_event_handler_unregister(WIFI_EVENT, ESP_EVENT_ANY_ID, station_event);
+    esp_event_handler_unregister(IP_EVENT, IP_EVENT_STA_GOT_IP, station_event);
+    esp_timer_stop(station_retry);
+    esp_timer_delete(station_retry);
+    station_retry = nullptr;
 }
 } // namespace
 
@@ -112,13 +143,17 @@ void start()
     }
 
     esp_netif_t* interface = nullptr;
-    auto result = initialize(interface);
+    bool wifi_initialized = false;
+    auto result = initialize(interface, wifi_initialized);
     httpd_handle_t server = nullptr;
     if (result == ESP_OK) result = start_http(server);
     if (!hotspot && result == ESP_OK) result = setup_station();
     if (result == ESP_OK) result = esp_wifi_start();
     if (result != ESP_OK) {
         if (server) httpd_stop(server);
+        stop_station_retry();
+        if (wifi_initialized) esp_wifi_deinit();
+        if (interface) esp_netif_destroy_default_wifi(interface);
         ESP_LOGE(tag, "Dashboard startup failed: %s", esp_err_to_name(result));
         return;
     }

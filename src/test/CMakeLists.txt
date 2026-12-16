@@ -123,12 +123,13 @@ add_executable(calibration_console_test calibration_console_test.cpp
     ../application/calibration_console/calibration_console.cpp
     ../application/calibration_console/manual_pumps.cpp
     ../application/calibration_console/calibration.cpp
+    ../application/pump_calibration/log.cpp
     ../driver/serial/serial.cpp ../hal/serial/serial.cpp)
 target_compile_definitions(calibration_console_test PRIVATE ESP_PLATFORM=1)
 target_include_directories(calibration_console_test PRIVATE console_fakes ..)
 target_compile_features(calibration_console_test PRIVATE cxx_std_17)
 target_compile_options(calibration_console_test PRIVATE -Wall -Wextra -Werror)
-foreach(scenario timers stop fsm_stop disconnect expiry invalid calibration calibration_inputs queue_wait storage_failure stream ownership pump_failure)
+foreach(scenario timers stop fsm_stop disconnect expiry invalid calibration calibration_inputs queue_wait storage_failure stream ownership pump_failure web_timing web_calibration pump_calibration_log pump_calibration_run)
     add_test(NAME console_${scenario} COMMAND calibration_console_test ${scenario})
 endforeach()
 

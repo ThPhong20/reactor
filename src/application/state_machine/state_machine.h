@@ -52,6 +52,8 @@ public:
 private:
     // Request power off, then attempt pump shutdown even if power-off fails.
     bool stop_outputs();
+    bool stop(const Inputs& inputs);
+    bool reset(const Inputs& inputs);
     // Latch a fault and attempt to shut down both outputs.
     void fault(Reason reason);
     Outputs outputs_;

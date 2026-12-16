@@ -31,12 +31,9 @@ sensor_data::Reading read()
     result.raw = sample.raw;
     result.pin_mv = sample.millivolts;
     result.board_mv = sample.millivolts * gain;
-    if (sample.clipped || !std::isfinite(result.board_mv) || result.pin_mv <= 0 ||
-        result.pin_mv > 3100 || result.board_mv > 4500) {
-        result.status = sensor_data::Status::VoltageOutOfRange;
-    } else {
-        result.status = sensor_data::Status::RawOnly;
-    }
+    result.status = sample.clipped ? sensor_data::Status::VoltageOutOfRange
+                                   : sensor_data::Status::RawOnly;
+    result.status = sensor_data::effective_status(result);
     return result;
 }
 } // namespace drivers::turbidity

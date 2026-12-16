@@ -1,5 +1,26 @@
 # Code review
 
+## Review on 2026-12-14
+
+| Area | Finding and change |
+| --- | --- |
+| Pump supervision and FSM | A failed manual PWM write could leave the FSM showing IDLE after the pumps were commanded off. It now latches FAULT, and the console test checks that state. STOP and RESET have separate handlers with the same readiness checks and shutdown order. |
+| Monitoring and FreeRTOS | The monitoring loop separates sampling, processing, reporting, and waiting. It copies the state and releases the pump control lock before issuing monitoring reports. The USB task always waits at least one tick. |
+| Wi-Fi and Excel export | The HTTP server runs at a lower priority than USB pump supervision. A full history response uses 62 chunk-send calls, including the terminator, down from 122. Dashboard initialization uses checked Wi-Fi interface setup and releases acquired server, timer, and interface resources after startup failure. |
+| Sensors, TFT, and hardware test | Turbidity uses the shared voltage validation. TFT setup and cleanup have separate functions. The hardware-test image releases queues if its monitoring task cannot start. |
+
+The code follows the C++ guidance to keep lock scopes short and ESP-IDF's
+response API for sending bounded HTTP chunks. [C++ Core Guidelines CP.43](https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines#Rconc-time)
+· [FreeRTOS mutex discussion](https://forums.freertos.org/t/best-practice-using-mutex/9555)
+· [ESP-IDF HTTP server](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-reference/protocols/esp_http_server.html)
+
+All 86 host tests passed, and the normal, hardware-test, LAN dashboard, and
+hotspot dashboard builds passed. A host check of the HTTP handlers covered
+empty and full history, ordering, missing sensor data, and failed sends.
+The physical checks still include STOP latency during an export, ADC2
+turbidity sampling with Wi-Fi active, and internal heap and task stack
+headroom under load.
+
 ## Review on 2026-11-30
 
 - USB processing now checks the entire received batch for `!` before executing commands. A pasted start followed by `!` in the same read produces zero start writes in the host test.

@@ -11,6 +11,7 @@ else()
         "../src/application/calibration_console/calibration_console.cpp"
         "../src/application/calibration_console/manual_pumps.cpp"
         "../src/application/calibration_console/calibration.cpp"
+        "../src/application/pump_calibration/log.cpp"
         "../src/application/state_machine/state_machine.cpp"
         "../src/application/telemetry/telemetry.cpp"
         "../src/application/scheduler/scheduler.cpp")
@@ -64,8 +65,8 @@ endif()
 if(CONFIG_REACTOR_WEB_DASHBOARD AND NOT REACTOR_HARDWARE_TEST)
     set(web_dir "${CMAKE_CURRENT_SOURCE_DIR}/../src/application/web_dashboard")
     target_compile_definitions(${COMPONENT_LIB} PRIVATE REACTOR_WEB_ENABLED=1)
-    target_sources(${COMPONENT_LIB} PRIVATE "${web_dir}/dashboard.cpp" "${web_dir}/http.cpp")
-    foreach(asset dashboard.html dashboard.js workbook.js)
+    target_sources(${COMPONENT_LIB} PRIVATE "${web_dir}/dashboard.cpp" "${web_dir}/http.cpp" "${web_dir}/control.cpp")
+    foreach(asset dashboard.html dashboard.js control.html control.js)
         target_add_binary_data(${COMPONENT_LIB} "${web_dir}/${asset}" TEXT)
     endforeach()
 endif()

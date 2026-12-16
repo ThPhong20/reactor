@@ -43,10 +43,67 @@ state_machine::Inputs control_inputs()
 }
 
 // Log the current FSM state and its reason.
-void report_state()
+void report_state(state_machine::State state, state_machine::Reason reason)
 {
-    telemetry::report_state(state_machine::name(reactor.state()),
-                             state_machine::description(reactor.reason()));
+    telemetry::report_state(state_machine::name(state), state_machine::description(reason));
+}
+struct Cycle {
+    sensor_data::Record sample;
+    state_machine::State state;
+    state_machine::Reason reason;
+    bool state_changed;
+};
+
+// Update the history and FSM together, then hand off copies for reporting.
+Cycle process_readings(const sensor_data::Snapshot& readings, std::uint64_t sampled_at_ms)
+{
+    std::lock_guard<std::recursive_mutex> lock(controls);
+    history.push(readings, sampled_at_ms);
+    const auto previous_state = reactor.state();
+    const auto previous_reason = reactor.reason();
+    if (previous_state == state_machine::State::Init) reactor.initialize(pump_manager::is_ready());
+    const auto inputs = control_inputs();
+    reactor.handle(state_machine::Event::Tick, inputs);
+    return {inputs.sample, reactor.state(), reactor.reason(),
+            previous_state != reactor.state() || previous_reason != reactor.reason()};
+}
+
+// Report a completed cycle without holding the actuator lock.
+void publish(const Cycle& cycle, bool logging_enabled)
+{
+    if (logging_enabled && cycle.state_changed) report_state(cycle.state, cycle.reason);
+    if (display_ready && !display_manager::update(cycle.sample, scheduler::uptime_ms(),
+            state_machine::name(cycle.state), state_machine::description(cycle.reason))) {
+        display_ready = false;
+        if (logging_enabled) telemetry::report_display_status(false);
+    }
+#ifdef ESP_PLATFORM
+    // Confirm startup on the UART bridge even while USB streaming is disabled.
+    if (cycle.sample.sequence == 1 || cycle.sample.sequence == 3) {
+        const auto& sensors = cycle.sample.sensors;
+        std::printf("Reactor sample %llu at %llu ms: FSM=%s (%s), TFT=%s, board mV pH=%.0f EC=%.0f turb=%.0f\n",
+                    static_cast<unsigned long long>(cycle.sample.sequence),
+                    static_cast<unsigned long long>(cycle.sample.sampled_at_ms),
+                    state_machine::name(cycle.state), state_machine::description(cycle.reason),
+                    display_ready ? "updated" : "unavailable",
+                    sensors.ph.board_mv, sensors.ec.board_mv, sensors.turbidity.board_mv);
+    }
+    logging_enabled = logging_enabled && calibration_console::streaming();
+#endif
+    if (logging_enabled) telemetry::report_sensors(cycle.sample.sensors);
+}
+
+void wait_for_sample(int interval_ms)
+{
+#ifdef ESP_PLATFORM
+    // Calibration requests share one deadline, even if several arrive during the wait.
+    const auto next_sample = scheduler::uptime_ms() + interval_ms;
+    for (auto now = scheduler::uptime_ms(); now < next_sample; now = scheduler::uptime_ms()) {
+        calibration_console::poll(static_cast<int>(next_sample - now));
+    }
+#else
+    scheduler::wait_for_next_tick(interval_ms);
+#endif
 }
 } // namespace
 
@@ -83,7 +140,7 @@ bool command(state_machine::Event event)
     if (event == state_machine::Event::Start && calibration_console::busy()) return false;
 #endif
     const bool accepted = reactor.handle(event, control_inputs());
-    if (system_config::default_config().logging_enabled) report_state();
+    if (system_config::default_config().logging_enabled) report_state(reactor.state(), reactor.reason());
     return accepted;
 }
 
@@ -111,7 +168,7 @@ void init()
         telemetry::report_pump_initialization(pumps_ready);
         telemetry::report_sensor_initialization(sensors_ready);
         telemetry::report_display_status(display_ready);
-        report_state();
+        report_state(reactor.state(), reactor.reason());
     }
 #ifdef ESP_PLATFORM
     calibration_console::start();
@@ -133,65 +190,11 @@ void init()
 #ifdef ESP_PLATFORM
         calibration_console::poll();
 #endif
-        // Sampling continues even with logging disabled. Sensor errors are
-        // reported per input and do not start pumps or enable electrode power.
-        // Use the start time: a slow later sensor must not make earlier data
-        // look newly acquired when the batch finally completes.
+        // Timestamp before acquisition so a slow input cannot make older data look fresh.
         const auto sampled_at_ms = scheduler::uptime_ms();
-        const auto readings = sensor_manager::sample();
-        state_machine::State state;
-        state_machine::Reason reason;
-        sensor_data::Record latest;
-        {
-            std::lock_guard<std::recursive_mutex> lock(controls);
-            history.push(readings, sampled_at_ms);
-            history.latest(latest);
-            const auto previous_state = reactor.state();
-            const auto previous_reason = reactor.reason();
-            if (reactor.state() == state_machine::State::Init) {
-                reactor.initialize(pump_manager::is_ready());
-            }
-            reactor.handle(state_machine::Event::Tick, control_inputs());
-            if (config.logging_enabled && (previous_state != reactor.state() || previous_reason != reactor.reason())) {
-                report_state();
-            }
-            state = reactor.state();
-            reason = reactor.reason();
-        }
-        if (display_ready && !display_manager::update(latest, scheduler::uptime_ms(),
-                state_machine::name(state), state_machine::description(reason))) {
-            display_ready = false;
-            if (config.logging_enabled) telemetry::report_display_status(false);
-        }
-#ifdef ESP_PLATFORM
-        // Two startup reports let the UART bridge confirm progress while native USB streaming is off.
-        if (latest.sequence == 1 || latest.sequence == 3) {
-            std::printf("Reactor sample %llu at %llu ms: FSM=%s (%s), TFT=%s, board mV pH=%.0f EC=%.0f turb=%.0f\n",
-                        static_cast<unsigned long long>(latest.sequence),
-                        static_cast<unsigned long long>(latest.sampled_at_ms), state_machine::name(state),
-                        state_machine::description(reason), display_ready ? "updated" : "unavailable",
-                        readings.ph.board_mv, readings.ec.board_mv, readings.turbidity.board_mv);
-        }
-#endif
-        bool stream_enabled = config.logging_enabled;
-#ifdef ESP_PLATFORM
-        stream_enabled = stream_enabled && calibration_console::streaming();
-#endif
-        if (stream_enabled) {
-            telemetry::report_sensors(latest.sensors);
-        }
-        // FSM checks are still in the monitoring task, not a fast safety task.
-#ifdef ESP_PLATFORM
-        // Wake on a calibration request or the next sample. Requests share one deadline.
-        const auto next_sample = scheduler::uptime_ms() + config.sample_interval_ms;
-        auto now = scheduler::uptime_ms();
-        while (now < next_sample) {
-            calibration_console::poll(static_cast<int>(next_sample - now));
-            now = scheduler::uptime_ms();
-        }
-#else
-        scheduler::wait_for_next_tick(config.sample_interval_ms);
-#endif
+        const auto cycle = process_readings(sensor_manager::sample(), sampled_at_ms);
+        publish(cycle, config.logging_enabled);
+        wait_for_sample(config.sample_interval_ms);
     }
 }
 

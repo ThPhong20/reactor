@@ -1,16 +1,32 @@
 #include "application/web_dashboard/http.h"
 #include "application/app.h"
+#include "application/calibration_console/manual_pumps.h"
 #include "application/scheduler/scheduler.h"
 
 #include <cstdio>
 
 extern const char dashboard_html[] asm("_binary_dashboard_html_start");
 extern const char dashboard_js[] asm("_binary_dashboard_js_start");
-extern const char workbook_js[] asm("_binary_workbook_js_start");
+extern const char control_html[] asm("_binary_control_html_start");
+extern const char control_js[] asm("_binary_control_js_start");
 
 namespace app::web_dashboard {
+const char* sensor_status_text(const sensor_data::Reading& reading)
+{
+    using sensor_data::Status;
+    switch (sensor_data::effective_status(reading)) {
+    case Status::NotInitialized: return "Not initialized";
+    case Status::AdcError: return "ADC read failed";
+    case Status::VoltageOutOfRange: return "Voltage out of range";
+    case Status::ValueOutOfRange: return "Value out of range";
+    case Status::NeedsCalibration: return "Needs calibration";
+    case Status::Ok: return "Calibrated";
+    case Status::RawOnly: return "Voltage only";
+    }
+    return "Unknown";
+}
+
 namespace {
-using sensor_data::Status;
 
 // Static assets reside in flash and are sent directly.
 esp_err_t html(httpd_req_t* request)
@@ -23,20 +39,6 @@ esp_err_t script(httpd_req_t* request, const char* source)
 {
     httpd_resp_set_type(request, "text/javascript; charset=utf-8");
     return httpd_resp_sendstr(request, source);
-}
-
-const char* status(sensor_data::Reading reading)
-{
-    switch (sensor_data::effective_status(reading)) {
-    case Status::NotInitialized: return "Not initialized";
-    case Status::AdcError: return "ADC read failed";
-    case Status::VoltageOutOfRange: return "Voltage out of range";
-    case Status::ValueOutOfRange: return "Value out of range";
-    case Status::NeedsCalibration: return "Needs calibration";
-    case Status::Ok: return "Calibrated";
-    case Status::RawOnly: return "Voltage only";
-    }
-    return "Unknown";
 }
 
 // JSON uses null for missing numbers, preserving a real zero.
@@ -55,16 +57,16 @@ Number value(const sensor_data::Reading& reading)
 }
 
 // Encode one bounded record for both endpoints.
-int encode(char (&json)[512], const sensor_data::Record& record)
+int encode(char* json, std::size_t capacity, const sensor_data::Record& record)
 {
     const auto& s = record.sensors;
-    return std::snprintf(json, sizeof(json),
+    return std::snprintf(json, capacity,
         R"json({"sequence":%llu,"sampled_at_ms":%llu,"ph":%s,"ph_mv":%s,"ph_status":"%s","ec":%s,"ec_mv":%s,"ec_status":"%s","ec_temp_c":%s,"turb_mv":%s,"turb_status":"%s"})json",
         static_cast<unsigned long long>(record.sequence),
         static_cast<unsigned long long>(record.sampled_at_ms),
-        value(s.ph).text, Number(s.ph.board_mv).text, status(s.ph),
-        value(s.ec).text, Number(s.ec.board_mv).text, status(s.ec), Number(s.ec_temperature_c).text,
-        Number(s.turbidity.board_mv).text, status(s.turbidity));
+        value(s.ph).text, Number(s.ph.board_mv).text, sensor_status_text(s.ph),
+        value(s.ec).text, Number(s.ec.board_mv).text, sensor_status_text(s.ec), Number(s.ec_temperature_c).text,
+        Number(s.turbidity.board_mv).text, sensor_status_text(s.turbidity));
 }
 
 void json_headers(httpd_req_t* request)
@@ -77,19 +79,25 @@ esp_err_t live(httpd_req_t* request)
 {
     sensor_data::Record record;
     state_machine::State state;
-    const bool available = latest_reading(record, state);
+    bool available, pumps_active;
+    {
+        std::lock_guard<std::recursive_mutex> lock(control_mutex());
+        available = latest_reading(record, state);
+        pumps_active = manual_pumps::active();
+    }
     const auto now = scheduler::uptime_ms();
     char sample[512];
     if (available) {
-        const auto length = encode(sample, record);
-        if (length < 0 || length >= sizeof(sample)) return ESP_FAIL;
+        const auto length = encode(sample, sizeof(sample), record);
+        if (length < 0 || length >= static_cast<int>(sizeof(sample))) return ESP_FAIL;
     }
     char response[704];
     const auto length = std::snprintf(response, sizeof(response),
-        R"json({"state":"%s","uptime_ms":%llu,"fresh":%s,"sample":%s})json",
+        R"json({"state":"%s","uptime_ms":%llu,"fresh":%s,"manual_pumps_active":%s,"sample":%s})json",
         state_machine::name(state), static_cast<unsigned long long>(now),
-        sensor_data::is_fresh(record, now) ? "true" : "false", available ? sample : "null");
-    if (length < 0 || length >= sizeof(response)) return ESP_FAIL;
+        sensor_data::is_fresh(record, now) ? "true" : "false", pumps_active ? "true" : "false",
+        available ? sample : "null");
+    if (length < 0 || length >= static_cast<int>(sizeof(response))) return ESP_FAIL;
     json_headers(request);
     return httpd_resp_send(request, response, length);
 }
@@ -101,13 +109,14 @@ esp_err_t history(httpd_req_t* request)
     static HistorySnapshot records;
     const auto count = copy_history(records);
     json_headers(request);
-    if (httpd_resp_send_chunk(request, "[", 1) != ESP_OK) return ESP_FAIL;
+    if (count == 0) return httpd_resp_sendstr(request, "[]");
     for (std::size_t i = 0; i < count; ++i) {
-        char sample[512];
-        const auto length = encode(sample, records[i]);
-        if (length < 0 || length >= sizeof(sample)) return ESP_FAIL;
-        if (i && httpd_resp_send_chunk(request, ",", 1) != ESP_OK) return ESP_FAIL;
-        if (httpd_resp_send_chunk(request, sample, length) != ESP_OK) return ESP_FAIL;
+        // Send the opening bracket or comma with its record in the same chunk.
+        char chunk[513];
+        chunk[0] = i == 0 ? '[' : ',';
+        const auto length = encode(chunk + 1, sizeof(chunk) - 1, records[i]);
+        if (length < 0 || length >= static_cast<int>(sizeof(chunk) - 1)) return ESP_FAIL;
+        if (httpd_resp_send_chunk(request, chunk, length + 1) != ESP_OK) return ESP_FAIL;
     }
     if (httpd_resp_send_chunk(request, "]", 1) != ESP_OK) return ESP_FAIL;
     return httpd_resp_send_chunk(request, nullptr, 0);
@@ -117,6 +126,9 @@ esp_err_t history(httpd_req_t* request)
 esp_err_t start_http(httpd_handle_t& server)
 {
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
+    // USB pump supervision runs at priority 3.
+    config.task_priority = 2;
+    config.max_uri_handlers = 8;
     config.max_open_sockets = 4;
     config.lru_purge_enable = true;
     config.recv_wait_timeout = 2;
@@ -128,7 +140,12 @@ esp_err_t start_http(httpd_handle_t& server)
     const httpd_uri_t routes[] = {
         {.uri = "/", .method = HTTP_GET, .handler = html, .user_ctx = nullptr},
         {.uri = "/dashboard.js", .method = HTTP_GET, .handler = [](httpd_req_t* request) { return script(request, dashboard_js); }, .user_ctx = nullptr},
-        {.uri = "/workbook.js", .method = HTTP_GET, .handler = [](httpd_req_t* request) { return script(request, workbook_js); }, .user_ctx = nullptr},
+        {.uri = "/control", .method = HTTP_GET, .handler = [](httpd_req_t* request) {
+            httpd_resp_set_type(request, "text/html; charset=utf-8");
+            return httpd_resp_sendstr(request, control_html);
+        }, .user_ctx = nullptr},
+        {.uri = "/control.js", .method = HTTP_GET, .handler = [](httpd_req_t* request) { return script(request, control_js); }, .user_ctx = nullptr},
+        {.uri = "/api/control", .method = HTTP_POST, .handler = control_request, .user_ctx = nullptr},
         {.uri = "/api/latest", .method = HTTP_GET, .handler = live, .user_ctx = nullptr},
         {.uri = "/api/history", .method = HTTP_GET, .handler = history, .user_ctx = nullptr}
     };

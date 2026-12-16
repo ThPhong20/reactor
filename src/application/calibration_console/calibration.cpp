@@ -1,5 +1,6 @@
 #include "application/calibration_console/calibration.h"
 #include "application/sensor_manager/sensor_manager.h"
+#include "application/pump_calibration/log.h"
 #include "driver/serial/serial.h"
 #include "nvs.h"
 #include "nvs_flash.h"
@@ -45,6 +46,7 @@ void init()
     ready = nvs_flash_init() == ESP_OK && nvs_open("reactor_cal", NVS_READWRITE, &storage) == ESP_OK;
     if (!ready)
         write_line("Calibration storage unavailable");
+    if (ready) pump_calibration::load(storage);
     Values v{};
     if (load(ph_key, v) && !sensor_manager::set_ph_calibration({v[0], v[1], true}))
         write_line("Saved pH calibration rejected");
@@ -78,10 +80,14 @@ const char* parse(const calibration_console::Arguments& args, Request& request)
     return nullptr;
 }
 
-void execute(const Request& request)
+const char* execute(const Request& request, sensor_data::Snapshot* reading)
 {
     if (request.action == Action::Read) {
         const auto s = sensor_manager::sample();
+        if (reading) {
+            *reading = s;
+            return "Sensor voltages read";
+        }
         char message[180];
         std::snprintf(
             message, sizeof(message),
@@ -89,30 +95,29 @@ void execute(const Request& request)
             s.ph.board_mv, s.ec.board_mv, s.turbidity.board_mv, int(s.ph.status), int(s.ec.status),
             int(s.turbidity.status));
         write_line(message);
-        return;
+        return nullptr;
     }
     if (!ready) {
-        write_line("ERROR: NVS unavailable");
-        return;
+        return "ERROR: NVS unavailable";
     }
+    if (request.action == Action::PumpPoint)
+        return pump_calibration::append(storage, {request.pump, request.first, request.second});
     if (request.action == Action::Show) {
         show();
-        return;
+        return nullptr;
     }
     const bool ph = request.action == Action::Ph;
     const char* key = ph ? ph_key : request.action == Action::Ec ? ec_key : turbidity_key;
     const Values values{request.first, request.second};
     // Keep the live coefficients until the new record has been committed.
     if (nvs_set_blob(storage, key, values.data(), sizeof(values)) != ESP_OK || nvs_commit(storage) != ESP_OK) {
-        write_line("ERROR: save failed; live calibration unchanged");
-        return;
+        return "ERROR: save failed; live calibration unchanged";
     }
     if (request.action == Action::Turbidity) {
-        write_line("Saved turbidity reference (replaces previous point); NTU conversion not implemented");
-        return;
+        return "Saved turbidity reference (replaces previous point); NTU conversion not implemented";
     }
     const bool applied = ph ? sensor_manager::set_ph_calibration({request.first, request.second, true})
                             : sensor_manager::set_ec_calibration({request.first, request.second, true});
-    write_line(applied ? "Calibration saved and applied" : "Saved, but sensor unavailable; not applied live");
+    return applied ? "Calibration saved and applied" : "Saved, but sensor unavailable; not applied live";
 }
 } // namespace app::calibration

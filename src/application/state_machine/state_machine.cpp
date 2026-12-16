@@ -49,13 +49,14 @@ Reason Machine::start_blocker(const Inputs& in) const
     if (!sensor_data::is_fresh(in.sample, in.now_ms)) return Reason::StaleSensors;
     const sensor_data::Reading* readings[] = {&in.sample.sensors.ph, &in.sample.sensors.ec,
                                             &in.sample.sensors.turbidity};
+    bool all_calibrated = true;
     for (const auto* reading : readings) {
-        if (!sensor_data::has_value(*reading)) return Reason::SensorUnavailable;
+        const auto status = sensor_data::effective_status(*reading);
+        if (status != sensor_data::Status::Ok && status != sensor_data::Status::NeedsCalibration)
+            return Reason::SensorUnavailable;
+        all_calibrated &= status == sensor_data::Status::Ok;
     }
-    for (const auto* reading : readings) {
-        if (sensor_data::effective_status(*reading) != sensor_data::Status::Ok)
-            return Reason::SensorUncalibrated;
-    }
+    if (!all_calibrated) return Reason::SensorUncalibrated;
     if (!in.interlocks_available) return Reason::InterlocksUnavailable;
     if (!in.interlocks_ok) return Reason::InterlockOpen;
     if (!outputs_.set_power) return Reason::PowerUnavailable;
@@ -94,40 +95,49 @@ bool Machine::initialize(bool pumps_ready)
     return pumps_ready;
 }
 
+// STOP is valid in every state and preserves an existing fault.
+bool Machine::stop(const Inputs& in)
+{
+    const auto previous = state_;
+    state_ = State::Stopping;
+    if (!stop_outputs()) {
+        state_ = State::Fault;
+        reason_ = Reason::ShutdownFailed;
+        return false;
+    }
+    if (previous == State::Fault) {
+        state_ = State::Fault;
+    } else if (in.external_fault) {
+        state_ = State::Fault;
+        reason_ = Reason::ExternalFault;
+    } else if (previous == State::Init) {
+        state_ = State::Init;
+        reason_ = Reason::None;
+    } else {
+        state_ = State::Idle;
+        reason_ = start_blocker(in);
+    }
+    return true;
+}
+
+// Reset requires restored readiness and confirmed shutdown before INIT.
+bool Machine::reset(const Inputs& in)
+{
+    if (start_blocker(in) != Reason::None) return false;
+    if (!stop_outputs()) {
+        reason_ = Reason::ShutdownFailed;
+        return false;
+    }
+    state_ = State::Init;
+    reason_ = Reason::None;
+    return true;
+}
+
 // Apply an event with readiness guards, shutdown, and fault handling.
 bool Machine::handle(Event event, const Inputs& in)
 {
-    if (event == Event::Stop) {
-        const auto previous_state = state_;
-        const bool was_fault = state_ == State::Fault;
-        state_ = State::Stopping;
-        if (!stop_outputs()) {
-            state_ = State::Fault;
-            reason_ = Reason::ShutdownFailed;
-            return false;
-        }
-        state_ = State::Idle;
-        if (was_fault) state_ = State::Fault;
-        else if (previous_state == State::Init) state_ = State::Init;
-        // Stopped outputs do not imply readiness to start again.
-        if (!was_fault) reason_ = state_ == State::Idle ? start_blocker(in) : Reason::None;
-        if (in.external_fault && !was_fault) {
-            state_ = State::Fault;
-            reason_ = Reason::ExternalFault;
-        }
-        return true;
-    }
-    if (state_ == State::Fault) {
-        // Faults stay latched. RESET requires restored readiness, then INIT.
-        if (event != Event::Reset || start_blocker(in) != Reason::None) return false;
-        if (!stop_outputs()) {
-            reason_ = Reason::ShutdownFailed;
-            return false;
-        }
-        state_ = State::Init;
-        reason_ = Reason::None;
-        return true;
-    }
+    if (event == Event::Stop) return stop(in);
+    if (state_ == State::Fault) return event == Event::Reset && reset(in);
     if (event == Event::FaultDetected || in.external_fault) {
         fault(Reason::ExternalFault);
         return true;

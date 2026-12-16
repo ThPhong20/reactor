@@ -105,16 +105,13 @@ The separate S3 build preserves that configuration.
 2. Flash with `make flash PORT=/dev/ttyACM0` and open the serial monitor to find
    the printed dashboard URL.
 3. Connect your phone to the same Wi-Fi network, or to the ESP32 hotspot, and
-   open that URL. The read-only page refreshes approximately once per second.
-4. Select **Export Excel (.xlsx)** to download up to 60 readings, oldest first.
-   The workbook includes sample time since boot, sensor readings, units, and
-   sensor statuses. Turbidity is recorded as board voltage.
+   open that URL. **Status monitoring** refreshes approximately once per second.
+4. Select **Export CSV (.csv)** to download up to 60 readings for plotting.
+5. To use **System control**, configure a separate web control password in
+   menuconfig. The page supports timed pump runs and sensor calibration.
 
-The dashboard is off by default. Use it on a trusted local network and keep
-the generated build configuration and firmware private because they contain
-the Wi-Fi credentials. The phone builds the workbook locally without internet
-access. Export before power-off if you need to keep the readings. See the
-[dashboard guide](docs/web_dashboard.md) for the workbook fields and hardware checks.
+See the [dashboard guide](docs/web_dashboard.md) for setup, CSV fields, and
+hardware checks.
 
 ## Notes
 

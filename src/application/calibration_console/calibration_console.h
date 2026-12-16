@@ -1,4 +1,5 @@
 #pragma once
+#include "application/calibration_console/calibration.h"
 namespace app::calibration_console
 {
 // Initialize native USB command input and restore saved pH/EC settings.
@@ -7,6 +8,17 @@ void init();
 void start();
 // Report manual operation or pending calibration; caller holds the control lock.
 bool busy();
+// Command handlers call these under the shared control lock.
+bool ready();
+bool calibration_active();
+const char* submit(const calibration::Request& request, std::uint32_t* ticket = nullptr);
+struct CalibrationResult {
+    std::uint32_t ticket = 0;
+    const char* message = nullptr;
+    bool has_sample = false;
+    sensor_data::Snapshot sample;
+};
+CalibrationResult last_calibration();
 // Read one bounded USB batch and service timed pumps from the control task.
 void poll_input();
 // Wait up to the specified interval for one request in the sensor-owning task.

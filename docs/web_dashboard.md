@@ -1,42 +1,68 @@
-# Mobile sensor dashboard
+# Mobile dashboard
 
-The normal ESP32-S3 firmware can host a browser dashboard on the local network. The system status row shows the connection, reactor state, and age of the latest sample. The pH, EC, and turbidity panels each show a reading and sensor status. They stack vertically on a phone. Turbidity is shown as sensor board voltage.
+The ESP32-S3 serves two pages on the local network. **Status monitoring** shows
+the reactor state, sample age, pH, EC, and turbidity. **System control** contains
+the pump controls and calibration forms. On a phone, select the setting and
+then the pump or sensor.
 
 ## Setup
 
-1. Activate the ESP-IDF environment and run `make menuconfig`.
-2. Open **Reactor web dashboard** and enable it. The dashboard is off by default.
-3. Select one Wi-Fi mode and enter its network name and password.
+1. Activate ESP-IDF and run `make menuconfig`.
+2. In **Reactor web dashboard**, enable the dashboard. Set the SSID and
+   Wi-Fi password for your 2.4 GHz LAN or ESP32 hotspot.
+3. Set a separate web control password of 12–64 printable ASCII characters.
+   An empty password leaves monitoring and CSV export available.
+4. Flash with `make flash PORT=/dev/ttyACM0`. Open the serial monitor with
+   `make monitor PORT=/dev/ttyACM0` and use the printed URL on your phone.
+   Substitute your board's serial port if needed.
 
-   | Mode | ESP32 connection | Phone connection |
-   | --- | --- | --- |
-   | Existing network | Joins a 2.4 GHz Wi-Fi network | Joins the same LAN |
-   | Hotspot | Creates its own password-protected Wi-Fi network | Joins the ESP32 hotspot directly |
+Use a trusted local network. The pages use HTTP, so the control password and
+readings are visible to anyone who can observe the connection. Keep the build
+configuration and firmware files private because they contain the credentials.
 
-4. Flash with `make flash PORT=/dev/ttyACM0` and open the serial monitor with `make monitor PORT=/dev/ttyACM0`. Substitute your board's serial port if needed.
-5. Open the printed dashboard URL in the phone's browser. The dashboard polls the ESP32 approximately once per second and marks stale readings or a lost connection automatically.
+## Pump control
 
-The dashboard uses local HTTP. Use a trusted network and keep the generated build configuration and firmware private because they contain the Wi-Fi credentials.
+Unlock **System control** with the web control password. Select a pump or **All
+pumps**, then enter the flow target in mL/min and a duration of 1–60 whole seconds.
+The group run uses a 70/30 split for the two outlets. PWM is an estimate from
+each pump's measured reference. Check actual flow before treating the target as
+a measured value. Automatic reactor operation remains blocked by its readiness
+checks.
 
-## Excel export
+The shared firmware task supervises the deadlines. A browser check-in renews
+web supervision for four seconds. Closing or leaving the control page stops
+check-ins, and the firmware commands the pumps off after the supervision
+interval expires. A different browser cannot take over an active run. USB STOP
+and the web **Stop all pumps** both go through the FSM. An individual stop during
+a grouped web run stops the group to avoid changing the flow balance. Keep the
+motor power disconnect accessible during testing.
 
-Select **Export Excel (.xlsx)**. The phone builds and downloads `reactor-readings.xlsx` from a copy of the latest 60 readings. If the ESP32 has collected fewer than 60, the workbook includes only the available readings. Rows run from oldest to newest.
+## Sensor calibration
 
-The workbook includes the sample number and time since boot in milliseconds, pH, EC25 in mS/cm, EC temperature input, sensor board voltages in mV, and each sensor's status. A missing pH or EC value produces a blank cell while the status column preserves the reason. The sensor history lives in RAM and clears when the ESP32 restarts.
+Calibration requires IDLE with all manual pumps stopped. **Read sensor voltages**
+takes a fresh sample and reports pH, EC, and turbidity board voltages and statuses
+without changing saved settings. The monitoring task owns sensor reads and NVS.
 
-## Verification
+Enter measured pH reference voltages, the calculated EC calibration factors, or
+a known turbidity reference and measured voltage. The web forms use the same
+validation and persistence as the [USB calibration commands](serial_calibration.md).
+Saving a turbidity reference leaves the live output in volts.
 
-The LAN and hotspot firmware builds passed, along with all 86 host tests. A browser test with simulated responses checked live values, stale and disconnected states, and the export payload. A separate workbook check confirmed that it contained 60 ordered readings and a blank entry for a missing sensor value.
+## Research CSV
 
-On the physical board, check that:
+**Export CSV (.csv)** downloads up to 60 samples in chronological order. Use
+`time_since_boot_s` as the X-axis and `ph`, `ec25_ms_per_cm`, and
+`turbidity_board_voltage_v` as the measurement columns. The remaining columns give
+the sample number, sensor statuses, EC compensation temperature and source, and
+pH and EC board voltages. Missing or invalid plotted measurements stay blank.
+Time and history reset when the ESP32 reboots.
 
-1. A phone can open the dashboard in both Wi-Fi modes.
-2. The three panels update and agree with serial readings. Pay particular attention to the TS-300B on GPIO11, which uses ADC2. Wi-Fi also uses ADC2, so compare turbidity readings with Wi-Fi active and inactive.
-3. Turning the phone's Wi-Fi off shows a disconnected state, and reconnecting restores live readings.
-4. After collecting at least 60 samples, the export opens in Excel with 60 data rows and the expected units and statuses.
+## Hardware checks
 
-## Source files
-
-- [Wi-Fi setup](../src/application/web_dashboard/dashboard.cpp) handles Wi-Fi startup, reconnection, and publishing the URL on serial.
-- [HTTP handlers](../src/application/web_dashboard/http.cpp) serve the dashboard, `/api/latest`, and `/api/history`. The server copies readings under the application lock and sends them after releasing it.
-- [Dashboard](../src/application/web_dashboard/dashboard.html), [live updates](../src/application/web_dashboard/dashboard.js), and [workbook generation](../src/application/web_dashboard/workbook.js) run in the phone's browser.
+- Open both pages from a phone in LAN mode and hotspot mode. Confirm control
+  rejects an incorrect password.
+- Confirm individual and grouped starts, timer expiry, USB STOP, and web STOP.
+  Disconnect the phone during a supervised run and measure the actual stop delay.
+- Compare sensor voltages with serial. The TS-300B uses ADC2, which Wi-Fi also uses.
+- Check calibration with actual reference solutions and confirm saved values
+  after restart. Export the CSV and plot the three measurement columns.

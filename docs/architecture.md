@@ -12,7 +12,7 @@ flowchart LR
     History --> TFT[TFT changed rows]
     History --> Stream[Optional serial reports]
     History --> Web[Optional HTTP server task]
-    Web --> Phone[Phone dashboard and Excel export]
+    Web --> Phone[Phone dashboard and CSV export]
     Monitor --> NVS[Saved calibration]
     Console -->|manual pump commands| Pumps[Pump manager]
     FSM -->|coordinated start or shutdown| Pumps
@@ -39,7 +39,7 @@ flowchart LR
 | Reactor states, readiness checks and output order | [state_machine.cpp](../src/application/state_machine/state_machine.cpp) |
 | Device wiring, operating duties, calibration limits | [system_config.h](../src/common/system_config.h) and [system_config.cpp](../src/common/system_config.cpp) |
 | Sensor snapshots, timestamps and per-input status | [sensor_manager](../src/application/sensor_manager/) and [data_store](../src/application/data_store/) |
-| Optional Wi-Fi dashboard, read-only HTTP endpoints and browser export | [Web dashboard](../src/application/web_dashboard/) |
+| Optional Wi-Fi dashboard, HTTP endpoints, supervised controls, and browser export | [Web dashboard](../src/application/web_dashboard/) |
 | Display labels and units, then text rendering | [display_manager](../src/application/display_manager/) and [TFT driver](../src/driver/tft/) |
 | Device conversions and outputs, then ESP-IDF peripheral calls | [Drivers](../src/driver/) and [hardware abstraction](../src/hal/) |
 
@@ -49,8 +49,9 @@ Each monitoring cycle timestamps the start of acquisition, reads the enabled inp
 
 When Wi-Fi monitoring is enabled, the ESP-IDF HTTP server runs in its own task.
 It copies the latest record or the current history under the shared control lock
-and releases the lock before sending data. The phone builds the Excel workbook
-from the history response. [Wi-Fi setup and export](web_dashboard.md)
+and releases the lock before sending data. The phone builds the CSV from the
+history response. Authenticated control requests share the USB pump supervision
+and the monitoring task’s calibration queue. [Wi-Fi setup and export](web_dashboard.md)
 
 | Peripheral | GPIO | Configuration |
 | --- | --- | --- |

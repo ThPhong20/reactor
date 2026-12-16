@@ -27,5 +27,12 @@ config REACTOR_WEB_PASSWORD
     string "Wi-Fi password (8–63 characters)"
     default ""
 
+config REACTOR_WEB_CONTROL_PASSWORD
+    string "Web control password (12-64 ASCII characters, empty disables control)"
+    default ""
+    help
+        Set a password separate from Wi-Fi. Web control uses local HTTP.
+        Leave blank to serve live monitoring and CSV export only.
+
 endif
 endmenu

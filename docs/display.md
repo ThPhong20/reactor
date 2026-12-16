@@ -16,7 +16,7 @@ flowchart LR
     Driver --> HAL[LCD HAL: SPI2 / ST7789]
     HAL --> TFT[240 x 240 TFT]
     Store --> Serial[Serial telemetry]
-    Store --> Dashboard[Optional phone dashboard and Excel export]
+    Store --> Dashboard[Optional phone dashboard and CSV export]
 ```
 
 `src/common/sensor_data.h` defines three layers of data:
@@ -36,7 +36,7 @@ The optional HTTP server copies records through application functions that hold
 the control lock while reading. It releases the lock before sending the copy.
 
 The history lives in RAM and clears on restart or power loss. The dashboard can
-export up to 60 records as an Excel workbook. Each sample is timestamped in
+export up to 60 records as a CSV file. Each sample is timestamped in
 milliseconds since boot. [Mobile dashboard and export](web_dashboard.md)
 
 ## Display wiring

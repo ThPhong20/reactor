@@ -12,6 +12,10 @@
   .topbar-inner, main { width: min(1160px, 100%); margin: auto; padding-inline: 28px; }
   .topbar-inner { min-height: 54px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
   .site-name { font-weight: 700; }
+  .topbar nav { display: flex; flex-wrap: wrap; gap: 6px; }
+  .topbar a { color: #233e60; padding: 7px 8px; text-decoration: none; font-weight: 650; border-radius: 4px; }
+  .topbar a[aria-current="page"] { background: #e7edf5; }
+  .topbar a:hover { text-decoration: underline; }
   main { padding-block: 30px; }
   header { display: flex; gap: 14px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 22px; }
   h1, h2, p { margin: 0; }
@@ -40,6 +44,8 @@
   .scope { margin-top: 14px; }
   @media (max-width: 700px) {
     .topbar-inner, main { padding-inline: 16px; }
+    .topbar-inner { flex-wrap: wrap; padding-block: 8px; }
+    .topbar nav { width: 100%; }
     main { padding-block: 20px; }
     .sensors { grid-template-columns: 1fr; }
     .system dl { grid-template-columns: 1fr; }
@@ -47,20 +53,23 @@
     .system dl > div + div { border-left: 0; border-top: 1px solid #d7dde5; }
   }
 </style>
-<script src="/workbook.js" defer></script>
 <script src="/dashboard.js" defer></script>
 </head>
 <body>
 <div class="topbar">
   <div class="topbar-inner">
     <span class="site-name">Yuan Reactor</span>
+    <nav aria-label="Pages">
+      <a href="/" aria-current="page">Status monitoring</a>
+      <a href="/control">System control</a>
+    </nav>
     
   </div>
 </div>
 <main>
   <header>
-    <h1>Sensor monitoring</h1>
-    <button class="export" type="button" id="export">Export Excel (.xlsx)</button>
+    <h1>Status monitoring</h1>
+    <button class="export" type="button" id="export">Export CSV (.csv)</button>
   </header>
   <section class="system" aria-labelledby="system-title">
     <h2 id="system-title">System status</h2>
@@ -96,7 +105,7 @@
       </dl>
     </article>
   </section>
-  <p class="scope">Excel export includes up to 60 stored readings.</p>
+  <p class="scope">CSV export includes up to 60 stored readings.</p>
   <p class="scope" id="export-status" role="status"></p>
 </main>
 </body>

@@ -1,9 +1,11 @@
 // Compile the production console with virtual USB, clock, NVS, and task adapters.
 #include "application/calibration_console/calibration_console.h"
+#include "application/calibration_console/manual_pumps.h"
 #include "application/display_manager/display_manager.h"
 #include "application/scheduler/scheduler.h"
 #include "application/app.h"
 #include "application/pump_manager/pump_manager.h"
+#include "application/pump_calibration/log.h"
 #include "application/sensor_manager/sensor_manager.h"
 #include "sdk.h"
 #include <stdexcept>
@@ -184,9 +186,91 @@ int main(int argc, char** argv)
             REQUIRE(outputs[0] == 0);
             send("pump inlet 90 10\n");
             REQUIRE(outputs[0] == 0);
+        } else if (scenario == "web_timing") {
+            using namespace app::manual_pumps;
+            constexpr std::uint32_t browser = 42;
+            fake::connected = false;
+            poll_input();
+            const auto generation = start_generation();
+            REQUIRE(std::string_view(start_web("all", 70, 30, browser, generation, false)) == "Timed run started");
+            REQUIRE(outputs[0] == 90 && outputs[1] == 65 && outputs[2] == 42);
+            fake::now = 2000000;
+            poll_input();
+            REQUIRE(outputs[0] == 90);
+            REQUIRE(!renew_web(browser + 1));
+            REQUIRE(renew_web(browser));
+            fake::now = 6000000;
+            REQUIRE(!renew_web(browser));
+            poll_input();
+            const std::array<float, 3> off{};
+            REQUIRE(outputs == off);
+            REQUIRE(std::string_view(start_web("inlet", 70, 1, browser, generation, false)).substr(0, 5) == "ERROR");
+            REQUIRE(std::string_view(start_web("outlet1", 49, 1, browser, start_generation(), false)) == "Timed run started");
+            REQUIRE(outputs[1] == 65);
+            fake::now = 7000000;
+            poll_input();
+            REQUIRE(outputs == off);
+        } else if (scenario == "web_calibration") {
+            using namespace app::calibration;
+            std::uint32_t ticket = 0;
+            REQUIRE(submit({Action::Read}, &ticket) == nullptr && ticket != 0 && calibration_active());
+            REQUIRE(samples == 0);
+            send("pump inlet 90 1\n");
+            REQUIRE(starts == 0);
+            poll();
+            const auto result = last_calibration();
+            REQUIRE(result.ticket == ticket && result.has_sample && samples == 1 && !calibration_active());
+            REQUIRE(submit({Action::Ec, 1.1f, 0.9f}, &ticket) == nullptr);
+            poll();
+            REQUIRE(last_calibration().ticket == ticket && ec_updates == 1 && fake::records.count("ec_v1") == 1);
+        } else if (scenario == "pump_calibration_log") {
+            using namespace app::calibration;
+            namespace log = app::pump_calibration;
+            using system_config::Pump;
+            std::uint32_t ticket = 0;
+            log::Log history;
+            const auto save = [&](Pump pump, float duty, float flow) {
+                REQUIRE(submit({Action::PumpPoint, duty, flow, pump}, &ticket) == nullptr);
+                poll();
+                REQUIRE(last_calibration().ticket == ticket);
+            };
+            for (std::size_t i = 0; i <= log::capacity; ++i)
+                save(i % 2 ? Pump::Outlet1 : Pump::Outlet2, 42.0f, static_cast<float>(i));
+            log::snapshot(history);
+            REQUIRE(history.size() == log::capacity);
+            REQUIRE(history.sequence(0) == 2 && history.oldest(0).pump == Pump::Outlet1);
+            REQUIRE(history.oldest(history.size() - 1).flow_ml_min == log::capacity);
+            REQUIRE(fake::records.count("pump_log_v1") == 1);
+            const auto stored = fake::records.at("pump_log_v1");
+            fake::records.erase("pump_log_v1");
+            app::calibration_console::init();
+            log::snapshot(history);
+            REQUIRE(history.size() == 0);
+            fake::records["pump_log_v1"] = stored;
+            app::calibration_console::init();
+            log::snapshot(history);
+            REQUIRE(history.sequence(0) == 2 && history.oldest(0).duty_percent == 42.0f);
+            fake::commit_ok = false;
+            save(Pump::Inlet, 90.0f, 70.0f);
+            log::snapshot(history);
+            REQUIRE(history.total == log::capacity + 1);
+            REQUIRE(std::string_view(last_calibration().message).substr(0, 5) == "ERROR");
+        } else if (scenario == "pump_calibration_run") {
+            using namespace app::manual_pumps;
+            REQUIRE(std::string_view(start_pwm_web("outlet2", 57.0f, 2, 73, start_generation(), false)) ==
+                    "Timed run started");
+            REQUIRE(outputs[0] == 0 && outputs[1] == 0 && outputs[2] == 57.0f);
+            REQUIRE(submit({app::calibration::Action::PumpPoint, 57.0f, 39.1f, system_config::Pump::Outlet2}) != nullptr);
+            fake::now = 2000000;
+            poll_input();
+            REQUIRE(outputs[2] == 0);
+            REQUIRE(submit({app::calibration::Action::PumpPoint, 57.0f, 39.1f, system_config::Pump::Outlet2}) == nullptr);
+            poll();
+            REQUIRE(fake::records.count("pump_log_v1") == 1);
         } else if (scenario == "pump_failure") {
             write_ok = false;
             send("pump inlet 90 1\n");
+            REQUIRE(app::reactor_state() == app::state_machine::State::Fault);
             write_ok = true;
             send("pump inlet 90 1\n");
             REQUIRE(outputs[0] == 0);

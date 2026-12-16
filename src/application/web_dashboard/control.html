@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yuan Reactor | System control</title>
+<style>
+  * { box-sizing: border-box; }
+  :root { color-scheme: light; }
+  body { margin: 0; background: #f5f6f8; color: #192433; font: 15px/1.45 calibri, sans-serif; }
+  .topbar { background: #fff; border-bottom: 1px solid #d7dde5; }
+  .topbar-inner, main { width: min(1160px, 100%); margin: auto; padding-inline: 28px; }
+  .topbar-inner { min-height: 54px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .site-name { font-weight: 700; }
+  main { padding-block: 30px; }
+  header { display: flex; gap: 14px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 22px; }
+  h1, h2, p { margin: 0; }
+  h1 { font-size: 1.75rem; line-height: 1.2; letter-spacing: -.025em; }
+  h2 { font-size: .98rem; font-weight: 700; }
+  .export { background: #233e60; color: #fff; border: 1px solid #233e60; border-radius: 4px; padding: 8px 13px; font: inherit; font-weight: 650; cursor: pointer; }
+  .export:hover { background: #162e4c; }
+  .export:focus-visible { outline: 3px solid #346baf; outline-offset: 3px; }
+  .system, article { background: #fff; border: 1px solid #d7dde5; border-radius: 4px; }
+  .system { margin-bottom: 18px; }
+  .system h2, article h2 { padding: 11px 15px; background: #eef1f5; border-bottom: 1px solid #d7dde5; }
+  dl { margin: 0; }
+  .system dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .system dl > div { padding: 10px 15px; }
+  .system dl > div + div { border-left: 1px solid #d7dde5; }
+  dt, .unit, .scope { color: #475568; font-size: .85rem; }
+  dd { margin: 0; font-weight: 620; font-variant-numeric: tabular-nums; }
+  .sensors { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .measure { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; padding: 16px 15px; }
+  .value { font: 650 2rem/1.1 ui-monospace, monospace; }
+  .sensor-details > div { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 9px 15px; border-top: 1px solid #e3e7ed; }
+  .sensor-details dd { text-align: right; }
+  .good { color: #16603f; }
+  .warn { color: #804f13; }
+  .export:disabled { opacity: .65; cursor: wait; }
+  .scope { margin-top: 14px; }
+  @media (max-width: 700px) {
+    .topbar-inner, main { padding-inline: 16px; }
+    main { padding-block: 20px; }
+    .sensors { grid-template-columns: 1fr; }
+    .system dl { grid-template-columns: 1fr; }
+    .system dl > div { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+    .system dl > div + div { border-left: 0; border-top: 1px solid #d7dde5; }
+  }
+
+  html { scroll-padding-top: 18px; }
+  .topbar-inner, .actions, .section-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  .topbar-inner { padding-block: 10px; }
+  .topbar a { color: #233e60; text-decoration: none; font-weight: 650; margin-left: 12px; }
+
+  .topbar a:hover { text-decoration: underline; }
+  .page-nav { display: flex; flex-wrap: wrap; gap: 6px; }
+  .topbar .page-nav a { margin: 0; padding: 7px 8px; border-radius: 4px; }
+  .page-nav a[aria-current="page"] { background: #e7edf5; }
+  @media (max-width: 700px) {
+    .page-nav { order: 3; width: 100%; }
+  }
+  .section-heading { justify-content: space-between; margin: 28px 0 12px; }
+  .section-heading h2 { font-size: 1.3rem; }
+  .panel { padding: 15px; }
+  .panel p + p, .panel .actions { margin-top: 10px; }
+  .control-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 14px; }
+  .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 12px 0; }
+  label { display: block; font-size: .88rem; font-weight: 600; }
+  input { width: 100%; min-height: 39px; margin-top: 4px; padding: 6px 8px; border: 1px solid #aab7c6; border-radius: 4px; font: inherit; background: white; color: inherit; }
+  button { min-height: 40px; }
+  .secondary, .stop { background: #fff; border: 1px solid #aab7c6; border-radius: 4px; padding: 8px 12px; color: #233e60; font: inherit; font-weight: 650; cursor: pointer; }
+  .secondary:hover { background: #eef1f5; }
+  .stop { color: #a22328; border-color: #a22328; }
+  .stop:hover { background: #fff0f0; }
+  button:disabled { color: #596477; background: #e9edf3; border-color: #d7dde5; cursor: default; }
+  button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid #346baf; outline-offset: 3px; }
+  dialog { width: min(440px, calc(100% - 32px)); padding: 20px; border: 1px solid #aab7c6; border-radius: 4px; color: #192433; }
+  dialog p, dialog form { margin-top: 12px; }
+  dialog::backdrop { background: #19243380; }
+  @media (max-width: 700px) {
+    .control-grid { grid-template-columns: 1fr; }
+    .topbar a { margin-left: 0; margin-right: 12px; }
+  }
+
+  .fields label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .fields .field-name { margin-bottom: auto; }
+  .fields .field-unit { color: #475568; font-weight: 400; }
+  .fields input { margin: 0; }
+  @media (min-width: 701px) {
+    .calibration-grid { row-gap: 0; }
+    .calibration-grid article,
+    .calibration-grid .panel,
+    .calibration-grid form {
+      display: grid;
+      grid-template-rows: subgrid;
+    }
+    .calibration-grid article { grid-row: span 4; }
+    .calibration-grid .panel { grid-row: span 3; row-gap: 12px; }
+    .calibration-grid form { grid-row: span 2; }
+    .calibration-grid .fields { margin: 0; }
+    .calibration-grid form > button { justify-self: start; }
+  }
+
+  .settings-picker { display: none; }
+  .settings-picker select {
+    display: block;
+    width: 100%;
+    min-height: 44px;
+    margin-top: 4px;
+    padding: 8px 10px;
+    border: 1px solid #aab7c6;
+    border-radius: 4px;
+    background: #fff;
+    color: inherit;
+    font: inherit;
+    font-size: 16px;
+  }
+  @media (max-width: 700px) {
+    .settings-picker.ready { display: block; margin: 12px 0; }
+    [data-setting].unselected { display: none; }
+    section[aria-labelledby="pumps"] .control-grid { margin-bottom: 0; }
+  }
+
+  .mobile-configuration { display: none; }
+  @media (max-width: 700px) {
+    .mobile-configuration.ready { display: block; margin-top: 24px; }
+    .mobile-configuration h2 { font-size: 1.3rem; }
+    [data-configuration].unselected, .desktop-stop { display: none; }
+  }
+  #pump-calibration-form select {
+    width: 100%;
+    min-height: 39px;
+    margin-top: auto;
+    padding: 6px 8px;
+    border: 1px solid #aab7c6;
+    border-radius: 4px;
+    background: #fff;
+    color: inherit;
+    font: inherit;
+  }
+</style>
+<div class="topbar"><div class="topbar-inner"><span class="site-name">Yuan Reactor</span>
+<nav class="page-nav" aria-label="Pages"><a href="/">Status monitoring</a><a href="/control" aria-current="page">System control</a></nav>
+</div></div>
+<main>
+  <header><h1>System control</h1><button type="button" class="stop" data-stop="all">Stop all pumps</button></header>
+  <section class="system" aria-labelledby="access-title">
+    <h2 id="access-title">Control access</h2>
+    <div class="panel">
+      <form id="access" method="post">
+        <div class="fields"><label>Web control password<input type="password" name="password" required maxlength="64" autocomplete="current-password"></label></div>
+        <button class="export">Unlock controls</button>
+      </form>
+      <p id="control-state" class="unit">Controls locked</p>
+      <p id="command-status" role="status" aria-live="polite"></p>
+    </div>
+  </section>
+  <div class="mobile-configuration" id="mobile-configuration">
+    <label class="settings-picker ready">Choose what to configure
+      <select id="configuration-choice" aria-controls="pump-settings calibration-settings pump-calibration-settings">
+        <option value="pumps">Pump control</option>
+        <option value="calibration">Sensor calibration</option>
+        <option value="pump-calibration">Pump calibration</option>
+      </select>
+    </label>
+  </div>
+  <section id="pump-settings" data-configuration="pumps" aria-labelledby="pumps">
+    <div class="section-heading"><h2 id="pumps">Pump control</h2></div>
+    <p class="unit" style="margin-bottom:12px">Estimated flow uses each pump’s measured reference. Keep this page open during timed runs.</p>
+    <label class="settings-picker">Choose pump setting<select data-picker="pumps"><option value="group">All pumps</option><option value="inlet">Inlet</option><option value="outlet1">Outlet 1</option><option value="outlet2">Outlet 2</option><option value="automatic">Automatic reactor operation</option></select></label>
+    <div class="control-grid"><article data-setting="group"><h2>All pumps · Timed manual run</h2><div class="panel"><p>Enter the inlet flow. The outlet targets use a 70/30 split.</p><form data-action="Run all pumps" data-pump="group"><div class="fields"><label><span class="field-name">Inlet target flow</span><span class="field-unit">mL/min</span><input name="flow" type="number" min="0.1" step="0.1" value="70" required></label><label><span class="field-name">Duration</span><span class="field-unit">s</span><input name="duration" type="number" min="1" max="60" step="1" value="5" required></label></div><p class="unit"><output data-estimate aria-live="polite">Outlet 1 · 49.0 mL/min | Outlet 2 · 21.0 mL/min</output></p><div class="actions"><button class="export">Run all pumps</button></div></form></div></article><article data-setting="automatic"><h2>Automatic reactor operation</h2><div class="panel"><p><strong>Start blocked</strong></p><p class="unit">Flow verification and interlocks are pending.</p><p class="actions"><button class="secondary" disabled>Start reactor</button></p></div></article></div>
+    <div class="sensors"><article data-setting="inlet"><h2>Inlet</h2><div class="panel"><p><strong id="duty-inlet">—</strong></p><p class="unit">Grothen G328</p><form data-action="Start Inlet" data-pump="inlet"><div class="fields"><label><span class="field-name">Target flow</span><span class="field-unit">mL/min</span><input name="flow" type="number" min="0.1" step="0.1" value="70" required></label><label><span class="field-name">Duration</span><span class="field-unit">s</span><input name="duration" type="number" min="1" max="60" step="1" value="5" required></label></div><p class="unit"><output data-estimate aria-live="polite">Estimated PWM · 90.0%</output></p><div class="actions"><button class="export">Start timed run</button><button type="button" class="stop" data-stop="inlet">Stop</button></div></form></div></article><article data-setting="outlet1"><h2>Outlet 1</h2><div class="panel"><p><strong id="duty-outlet1">—</strong></p><p class="unit">NKP-DA-S10B</p><form data-action="Start Outlet 1" data-pump="outlet1"><div class="fields"><label><span class="field-name">Target flow</span><span class="field-unit">mL/min</span><input name="flow" type="number" min="0.1" step="0.1" value="49" required></label><label><span class="field-name">Duration</span><span class="field-unit">s</span><input name="duration" type="number" min="1" max="60" step="1" value="5" required></label></div><p class="unit"><output data-estimate aria-live="polite">Estimated PWM · 65.0%</output></p><div class="actions"><button class="export">Start timed run</button><button type="button" class="stop" data-stop="outlet1">Stop</button></div></form></div></article><article data-setting="outlet2"><h2>Outlet 2</h2><div class="panel"><p><strong id="duty-outlet2">—</strong></p><p class="unit">NKP-DA-S10B</p><form data-action="Start Outlet 2" data-pump="outlet2"><div class="fields"><label><span class="field-name">Target flow</span><span class="field-unit">mL/min</span><input name="flow" type="number" min="0.1" step="0.1" value="21" required></label><label><span class="field-name">Duration</span><span class="field-unit">s</span><input name="duration" type="number" min="1" max="60" step="1" value="5" required></label></div><p class="unit"><output data-estimate aria-live="polite">Estimated PWM · 42.0%</output></p><div class="actions"><button class="export">Start timed run</button><button type="button" class="stop" data-stop="outlet2">Stop</button></div></form></div></article></div>
+  </section>
+  <section id="calibration-settings" data-configuration="calibration" aria-labelledby="calibration">
+    <div class="section-heading"><h2 id="calibration">Sensor calibration</h2></div>
+    <p class="scope">Available in IDLE with all pumps stopped.</p>
+    <div class="actions" style="margin: 10px 0 14px"><button class="secondary" id="read-voltages">Read sensor voltages</button></div>
+    <label class="settings-picker">Choose sensor to calibrate<select data-picker="calibration"><option value="ph">pH</option><option value="ec">Electrical conductivity (EC)</option><option value="turbidity">Turbidity</option></select></label>
+    <div class="sensors calibration-grid"><article data-setting="ph"><h2>pH</h2><div class="panel"><p class="unit">Enter the stable sensor board voltage from each buffer.</p><form data-action="Save pH calibration"><div class="fields"><label><span class="field-name">pH 7 board voltage</span><span class="field-unit">mV</span><input type="number" step="any" placeholder="Measured value" required></label><label><span class="field-name">pH 4 board voltage</span><span class="field-unit">mV</span><input type="number" step="any" placeholder="Measured value" required></label></div><button class="export">Save pH calibration</button></form></div></article><article data-setting="ec"><h2>Electrical conductivity (EC)</h2><div class="panel"><p class="unit">Enter factors calculated from the low and high conductivity standards.</p><form data-action="Save EC calibration"><div class="fields"><label><span class="field-name">Low-range factor</span><span class="field-unit">Unitless</span><input type="number" step="any" placeholder="Calculated value" required></label><label><span class="field-name">High-range factor</span><span class="field-unit">Unitless</span><input type="number" step="any" placeholder="Calculated value" required></label></div><button class="export">Save EC calibration</button></form></div></article><article data-setting="turbidity"><h2>Turbidity</h2><div class="panel"><p class="unit">Saves one reference point. Live readings remain in volts.</p><form data-action="Save reference point"><div class="fields"><label><span class="field-name">Reference turbidity</span><span class="field-unit">NTU</span><input type="number" min="0" step="any" required></label><label><span class="field-name">Board voltage</span><span class="field-unit">mV</span><input type="number" min="0.1" max="4500" step="any" required></label></div><button class="export">Save reference point</button></form></div></article></div>
+  </section>
+  <section id="pump-calibration-settings" data-configuration="pump-calibration" aria-labelledby="pump-calibration-title">
+    <div class="section-heading">
+      <h2 id="pump-calibration-title">Pump calibration</h2>
+      <button type="button" class="secondary" id="export-pump-csv">Export calibration CSV</button>
+    </div>
+    <article>
+      <h2>Flow measurement</h2>
+      <div class="panel">
+        <p class="unit">Run one pump at a fixed duty. Measure the collected volume and calculate flow as mL × 60 ÷ elapsed seconds. Then save the measured point.</p>
+        <form id="pump-calibration-form">
+          <div class="fields">
+            <label>Pump
+              <select name="pump">
+                <option value="inlet">Inlet · Grothen G328</option>
+                <option value="outlet1">Outlet 1 · NKP-DA-S10B</option>
+                <option value="outlet2">Outlet 2 · NKP-DA-S10B</option>
+              </select>
+            </label>
+            <label><span class="field-name">PWM duty</span><span class="field-unit">%</span>
+              <input name="duty" type="number" min="0" max="100" step="any" value="65" required>
+            </label>
+            <label><span class="field-name">Test duration</span><span class="field-unit">s</span>
+              <input name="duration" type="number" min="1" max="60" step="1" value="10" required>
+            </label>
+            <label><span class="field-name">Measured flow</span><span class="field-unit">mL/min</span>
+              <input name="flow" type="number" min="0" step="any" placeholder="Enter after trial">
+            </label>
+          </div>
+          <div class="actions">
+            <button class="export" name="action" value="run">Run PWM test</button>
+            <button class="secondary" name="action" value="save" formnovalidate>Save measured point</button>
+          </div>
+          <p id="pump-calibration-status" role="status"></p>
+          <p class="unit">The latest 120 points are saved across restarts. Export before older points are replaced.</p>
+        </form>
+      </div>
+    </article>
+  </section>
+</main>
+<dialog aria-labelledby="voltage-title">
+  <h2 id="voltage-title">Sensor board voltages</h2>
+  <dl class="sensor-details">
+    <div><dt>pH</dt><dd id="ph-voltage"></dd></div>
+    <div><dt>EC</dt><dd id="ec-voltage"></dd></div>
+    <div><dt>Turbidity</dt><dd id="turb-voltage"></dd></div>
+  </dl>
+  <form method="dialog"><button class="export">Close</button></form>
+</dialog>
+<script src="/control.js" defer></script>
+</html>
