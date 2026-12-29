@@ -30,16 +30,13 @@ PumpConfigs default_pump_config()
              {6, 21.0f, 42.0f}}}; // Outlet 2: measured operating duty.
 }
 
-// Return sensor wiring, calibration defaults, and manual EC temperature.
+// Return sensor wiring and calibration defaults.
 SensorConfig default_sensor_config()
 {
     // ESP32-S3 DevKitC-1 N16R8: use GPIO numbers, not the XIAO D0 label.
-    // pH SEN0161-V2: analog output directly to GPIO8 (ADC1 channel 7).
-    // EC DFR0300 V2 K=1: output -> 10k -> GPIO10 (ADC1 channel 9) -> 20k -> GND.
-    // Restore EC board voltage by multiplying the ADC pin voltage by 1.5.
-    // GPIO4/5/6 remain reserved for pumps. Temperature defaults to MANUAL 25 C.
+    // Both SEN0161-V2 board outputs connect directly to ADC1.
     // TS-300B GPIO11: verified 10k/10k divider; report voltage until NTU calibration.
-    return {{8, {}}, {10, 1.5f, 25.0f, {}}, 11};
+    return {{8, {}}, {10, {}}, 11};
 }
 
 // Check enabled TFT pins and vertical offset against board limits.
@@ -71,7 +68,7 @@ bool valid_pin_assignments(const SensorConfig& sensors, const DisplayConfig& dis
     // Check sensor ownership even if a display setting is invalid: its selected
     // pins must never be taken by an ADC input while the display is enabled.
     // Analog input support itself is checked by the ADC HAL.
-    const std::array sensor_pins{sensors.ph.gpio, sensors.ec.gpio, sensors.turbidity_gpio};
+    const std::array sensor_pins{sensors.anode_ph.gpio, sensors.cathode_ph.gpio, sensors.turbidity_gpio};
     const std::array display_pins{display.sclk, display.mosi, display.dc, display.reset};
     for (std::size_t i = 0; i < sensor_pins.size(); ++i) {
         const int pin = sensor_pins[i];

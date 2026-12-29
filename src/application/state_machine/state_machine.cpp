@@ -47,7 +47,7 @@ Reason Machine::start_blocker(const Inputs& in) const
     if (!in.duties_ready) return Reason::PumpDutiesMissing;
     if (!in.flows_verified) return Reason::FlowCalibrationMissing;
     if (!sensor_data::is_fresh(in.sample, in.now_ms)) return Reason::StaleSensors;
-    const sensor_data::Reading* readings[] = {&in.sample.sensors.ph, &in.sample.sensors.ec,
+    const sensor_data::Reading* readings[] = {&in.sample.sensors.anode_ph, &in.sample.sensors.cathode_ph,
                                             &in.sample.sensors.turbidity};
     bool all_calibrated = true;
     for (const auto* reading : readings) {

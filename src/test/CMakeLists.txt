@@ -49,7 +49,6 @@ add_executable(system_simulation
     ../application/display_manager/display_manager.cpp
     ../application/telemetry/telemetry.cpp
     ../driver/ph/ph.cpp
-    ../driver/ec/ec.cpp
     ../driver/turbidity/turbidity.cpp
     ../application/turbidity_manager/turbidity_manager.cpp
     ../driver/pump_pwm/pump_pwm.cpp
@@ -69,7 +68,6 @@ add_executable(sensor_test
     ../application/sensor_manager/sensor_manager.cpp
     ../application/telemetry/telemetry.cpp
     ../driver/ph/ph.cpp
-    ../driver/ec/ec.cpp
     ../driver/turbidity/turbidity.cpp
     ../application/turbidity_manager/turbidity_manager.cpp
     ../common/system_config.cpp
@@ -77,7 +75,7 @@ add_executable(sensor_test
 target_include_directories(sensor_test PRIVATE ..)
 target_compile_features(sensor_test PRIVATE cxx_std_17)
 target_compile_options(sensor_test PRIVATE -Wall -Wextra -Werror)
-foreach(scenario conversion calibration range_stability temperature invalid_readings partial_init pin_conflict telemetry invalid_output)
+foreach(scenario conversion calibration invalid_readings partial_init pin_conflict telemetry invalid_output)
     add_test(NAME sensor_${scenario} COMMAND sensor_test ${scenario})
 endforeach()
 
@@ -129,13 +127,13 @@ target_compile_definitions(calibration_console_test PRIVATE ESP_PLATFORM=1)
 target_include_directories(calibration_console_test PRIVATE console_fakes ..)
 target_compile_features(calibration_console_test PRIVATE cxx_std_17)
 target_compile_options(calibration_console_test PRIVATE -Wall -Wextra -Werror)
-foreach(scenario timers stop fsm_stop disconnect expiry invalid calibration calibration_inputs queue_wait storage_failure stream ownership pump_failure web_timing web_calibration pump_calibration_log pump_calibration_run)
+foreach(scenario timers stop fsm_stop disconnect expiry invalid calibration calibration_inputs queue_wait storage_failure stream ownership pump_failure web_timing web_inlet_calibration web_calibration pump_calibration_log pump_calibration_run)
     add_test(NAME console_${scenario} COMMAND calibration_console_test ${scenario})
 endforeach()
 
-add_executable(ph_ec_reference_test ph_ec_reference_test.cpp
-    ../driver/ph/ph.cpp ../driver/ec/ec.cpp)
-target_include_directories(ph_ec_reference_test PRIVATE ..)
-target_compile_features(ph_ec_reference_test PRIVATE cxx_std_17)
-target_compile_options(ph_ec_reference_test PRIVATE -Wall -Wextra -Werror)
-add_test(NAME ph_ec_reference COMMAND ph_ec_reference_test)
+add_executable(ph_reference_test ph_reference_test.cpp
+    ../driver/ph/ph.cpp)
+target_include_directories(ph_reference_test PRIVATE ..)
+target_compile_features(ph_reference_test PRIVATE cxx_std_17)
+target_compile_options(ph_reference_test PRIVATE -Wall -Wextra -Werror)
+add_test(NAME ph_reference COMMAND ph_reference_test)

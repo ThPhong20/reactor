@@ -27,16 +27,16 @@ void require(bool condition, const char* message)
 }
 // Return the text stored in one formatted display row.
 std::string text(const display_data::Frame& frame, int row) { return frame[row].text.data(); }
-// Create a sample containing calibrated pH and estimated EC.
+// Create a sample containing calibrated pH and estimated cathode pH.
 sensor_data::Record example()
 {
     sensor_data::Record result;
     result.sequence = 1;
     result.sampled_at_ms = 1000;
-    result.sensors.ph.status = Status::Ok;
-    result.sensors.ph.value = 7;
-    result.sensors.ec.status = Status::NeedsCalibration;
-    result.sensors.ec.value = 1.413f;
+    result.sensors.anode_ph.status = Status::Ok;
+    result.sensors.anode_ph.value = 7;
+    result.sensors.cathode_ph.status = Status::NeedsCalibration;
+    result.sensors.cathode_ph.value = 1.413f;
     return result;
 }
 } // namespace
@@ -69,21 +69,21 @@ int main(int argc, char** argv)
         sensor_data::Record saved = record;
         require(!history.latest(saved) && saved.sequence == 0, "empty store must clear output");
         for (unsigned i = 1; i <= 65; ++i) {
-            record.sensors.ph.raw = i;
+            record.sensors.anode_ph.raw = i;
             history.push(record.sensors, i * 1000);
         }
         require(history.size() == 60, "history is bounded");
         require(history.latest(saved) && saved.sequence == 65 && saved.sampled_at_ms == 65000,
                 "latest timestamp/sequence after wrap");
-        require(history.newest(59, saved) && saved.sequence == 6 && saved.sensors.ph.raw == 6,
+        require(history.newest(59, saved) && saved.sequence == 6 && saved.sensors.anode_ph.raw == 6,
                 "oldest retained record after wrap");
         require(!history.newest(60, saved) && saved.sequence == 0, "no overwritten sample exposed");
-        record.sensors.ph = {};
-        record.sensors.ph.status = Status::AdcError;
+        record.sensors.anode_ph = {};
+        record.sensors.anode_ph.status = Status::AdcError;
         history.push(record.sensors, 66000);
-        record.sensors.ec.value = 999; // The store must own a copy.
-        require(history.latest(saved) && saved.sensors.ph.status == Status::AdcError &&
-                std::isnan(saved.sensors.ph.value) && saved.sensors.ec.value < 2,
+        record.sensors.cathode_ph.value = 999; // The store must own a copy.
+        require(history.latest(saved) && saved.sensors.anode_ph.status == Status::AdcError &&
+                std::isnan(saved.sensors.anode_ph.value) && saved.sensors.cathode_ph.value < 2,
                 "preserve fresh errors, no aliasing or old good values");
         history.clear();
         require(history.size() == 0 && !history.latest(saved), "clear history");
@@ -95,28 +95,27 @@ int main(int argc, char** argv)
         auto frame = display::format(record, 1000);
         const auto state_frame = display::format(record, 1000, "IDLE", "SET PUMP DUTIES");
         require(text(state_frame, 0) == "IDLE" && text(state_frame, 9) == "SET PUMP DUTIES", "display FSM state and blocker");
-        require(text(frame, 2) == "PH 7.00" && text(frame, 4) == "EC 1.41 MS/CM", "values and units");
+        require(text(frame, 2) == "ANODE PH 7.00" && text(frame, 4) == "CATHODE PH 1.41", "values and units");
         require(text(frame, 3) == "CALIBRATED" && frame[3].tone == Tone::Good, "calibrated status");
         require(text(frame, 5) == "NEEDS CALIBRATION" && frame[5].tone == Tone::Warning, "estimate warning");
         require(text(frame, 6) == "TURB -- NTU" && text(frame, 7) == "NOT READY", "no invented turbidity");
-        require(text(frame, 8) == "T 25.0 C MANUAL" && text(frame, 9) == "EC AT 25 C", "temperature meaning");
         require(text(display::format(record, 4000), 0) == "REACTOR SENSORS", "fresh boundary");
         require(text(display::format(record, 4001), 0) == "STALE DATA", "stale record label");
         require(text(display::format(record, 0), 0) == "STALE DATA", "future timestamp rejected");
         for (auto status : {Status::AdcError, Status::VoltageOutOfRange, Status::ValueOutOfRange}) {
-            record.sensors.ph.status = status; // Keep old number to test suppression.
+            record.sensors.anode_ph.status = status; // Keep old number to test suppression.
             frame = display::format(record, 1000);
-            require(text(frame, 2) == "PH --" && frame[3].tone == Tone::Error, "failure must hide old value");
+            require(text(frame, 2) == "ANODE PH --" && frame[3].tone == Tone::Error, "failure must hide old value");
         }
-        record.sensors.ph.status = Status::Ok;
+        record.sensors.anode_ph.status = Status::Ok;
         for (float invalid : {std::numeric_limits<float>::quiet_NaN(),
                               std::numeric_limits<float>::infinity(), -1.0f}) {
-            record.sensors.ph.value = invalid;
+            record.sensors.anode_ph.value = invalid;
             frame = display::format(record, 1000);
-            require(text(frame, 2) == "PH --" && text(frame, 3) == "OUT OF RANGE", "reject nonfinite/bad values");
+            require(text(frame, 2) == "ANODE PH --" && text(frame, 3) == "OUT OF RANGE", "reject nonfinite/bad values");
         }
         frame = display::format({}, 1000);
-        require(text(frame, 0) == "WAITING FOR DATA" && text(frame, 2) == "PH --", "boot screen");
+        require(text(frame, 0) == "WAITING FOR DATA" && text(frame, 2) == "ANODE PH --", "boot screen");
         return 0;
     }
     if (scenario == "pins") {
@@ -136,7 +135,7 @@ int main(int argc, char** argv)
         config = system_config::default_display_config();
         auto sensors = system_config::default_sensor_config();
         // Ownership must honor custom maps; ADC support is checked by its HAL.
-        sensors.ec.gpio = 12;
+        sensors.cathode_ph.gpio = 12;
         config.dc = 12;
         require(!display::init(config, sensors), "honor custom sensor pin assignments");
         config.enabled = false;
@@ -177,13 +176,13 @@ int main(int argc, char** argv)
     require(std::count(drawn[4].begin(), drawn[4].end(), 0xffe0) > 0, "estimate drawn yellow");
     require(display::update(record, 1000) && writes == 10, "identical frame needs no SPI transfers");
     changed_rows.clear();
-    record.sensors.ph.status = Status::AdcError;
+    record.sensors.anode_ph.status = Status::AdcError;
     require(display::update(record, 2000) && changed_rows == std::vector<int>{2, 3},
             "only the failed sensor value and status need a transfer");
     require(std::count(drawn[10].begin(), drawn[10].end(), 0x07e0) == 0 &&
             std::count(drawn[10].begin(), drawn[10].end(), 0xf800) > 0, "old green value erased, red error shown");
     changed_rows.clear();
-    record.sensors.ec.status = Status::Ok; // Identical EC digits, now green instead of yellow.
+    record.sensors.cathode_ph.status = Status::Ok; // Identical cathode pH digits, now green instead of yellow.
     require(display::update(record, 2000) && changed_rows == std::vector<int>{4, 5},
             "a color change must redraw the value even when its text is unchanged");
     return 0;

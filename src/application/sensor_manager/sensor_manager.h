@@ -3,7 +3,7 @@
 #include "common/sensor_data.h"
 #include "common/system_config.h"
 
-// Coordinate pH, EC and turbidity readings.
+// Coordinate both pH probes and turbidity readings.
 namespace app::sensor_manager {
 
 // Initialize each enabled input independently and report combined readiness.
@@ -13,10 +13,6 @@ bool init(const system_config::SensorConfig& config = system_config::default_sen
 // Read available sensors into a fresh snapshot, preserving error status.
 sensor_data::Snapshot sample();
 // These C++ configuration APIs do not write NVS or parse serial commands.
-bool set_ph_calibration(const system_config::PhCalibration& calibration);
-// Apply EC calibration in RAM when the EC driver is ready.
-bool set_ec_calibration(const system_config::EcCalibration& calibration);
-// Update the manual EC compensation temperature when ready.
-bool set_ec_temperature(float temperature_c);
+bool set_ph_calibration(system_config::PhProbe probe, const system_config::PhCalibration& calibration);
 
 } // namespace app::sensor_manager

@@ -54,15 +54,10 @@ display_data::Frame format(const sensor_data::Record& record, std::uint64_t now_
     std::snprintf(frame[1].text.data(), frame[1].text.size(), "%llu S",
                   static_cast<unsigned long long>(record.sampled_at_ms / 1000));
     auto sensors = empty ? sensor_data::Snapshot{} : record.sensors;
-    reading(frame[2], frame[3], "PH", "", sensors.ph);
-    reading(frame[4], frame[5], "EC", " MS/CM", sensors.ec);
+    reading(frame[2], frame[3], "ANODE PH", "", sensors.anode_ph);
+    reading(frame[4], frame[5], "CATHODE PH", "", sensors.cathode_ph);
     reading(frame[6], frame[7], "TURB", " NTU", sensors.turbidity);
-    if (!empty && std::isfinite(sensors.ec_temperature_c)) {
-        std::snprintf(frame[8].text.data(), frame[8].text.size(), "T %.1f C MANUAL", sensors.ec_temperature_c);
-    } else {
-        std::snprintf(frame[8].text.data(), frame[8].text.size(), "T -- C MANUAL");
-    }
-    std::snprintf(frame[9].text.data(), frame[9].text.size(), "%s", reason ? reason : "EC AT 25 C");
+    std::snprintf(frame[9].text.data(), frame[9].text.size(), "%s", reason ? reason : "");
     return frame;
 }
 

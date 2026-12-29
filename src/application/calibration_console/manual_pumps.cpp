@@ -149,6 +149,13 @@ const char* web_start_blocker(float seconds, std::uint32_t session,
     return nullptr;
 }
 
+constexpr double inlet_slope = 1.66214; // mL/min per PWM percentage point
+constexpr double inlet_intercept = -69.56428;
+constexpr float inlet_min_duty = 65.0f;
+constexpr float inlet_max_duty = 100.0f;
+constexpr float inlet_min_flow = static_cast<float>(inlet_slope * inlet_min_duty + inlet_intercept);
+constexpr float inlet_max_flow = static_cast<float>(inlet_slope * inlet_max_duty + inlet_intercept);
+
 const char* start_web_duties(const std::array<float, system_config::pump_count>& duties,
                              float seconds, std::uint32_t session)
 {
@@ -180,7 +187,15 @@ const char* start_web(std::string_view name, float flow, float seconds,
     std::array<float, system_config::pump_count> duties{};
     for (std::size_t i = 0; i < duties.size(); ++i) {
         if (!all && i != selected) continue;
-        // The saved reference flows define the group split. Each pump keeps its own slope.
+        if (i == static_cast<std::size_t>(system_config::Pump::Inlet)) {
+            if (flow < inlet_min_flow || flow > inlet_max_flow)
+                return "ERROR: inlet target is outside its calibrated 65-100% PWM range";
+            // Bound roundoff at the measured endpoints after rejecting out-of-range flow.
+            duties[i] = std::clamp(static_cast<float>((flow - inlet_intercept) / inlet_slope),
+                                   inlet_min_duty, inlet_max_duty);
+            continue;
+        }
+        // The outlet reference flows still define the group split and outlet estimates.
         const float target = all ? flow * (reference[i].target_flow_ml_min / reference[0].target_flow_ml_min) : flow;
         const float duty = target / reference[i].target_flow_ml_min * reference[i].duty_percent;
         if (!std::isfinite(duty) || duty < 0.1f || duty > 100)

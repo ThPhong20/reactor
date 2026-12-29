@@ -1,6 +1,6 @@
 # Hardware readiness review — 2026-10-30
 
-Wiring references updated on 2026-11-01 for TFT GPIO7/9/2/1, pH/EC GPIO8/10,
+Wiring references updated on 2026-11-01 for TFT GPIO7/9/2/1, anode/cathode pH GPIO8/10,
 and reserved turbidity GPIO11. Turbidity acquisition remains disabled.
 An integrated hardware-test image replaced the pump-only test on 2026-11-03; use the current
 [hardware bring-up guide](hardware_bringup.md). Results below describe the earlier review.
@@ -71,7 +71,7 @@ Turbidity remains an identification lead, not a confirmed installed part:
   conditioning before connection to the ESP32 ADC; do not connect it directly.
   [Elecrow TS-300B](https://www.elecrow.com/ts-300b-turbidity-sensor-water-turbidity-module-turbidity-detection-module.html).
 
-The default pH/EC/pump/TFT pins do not overlap. GPIO8/10 are ADC1 inputs on the
+The default anode/cathode pH/pump/TFT pins do not overlap. GPIO8/10 are ADC1 inputs on the
 DevKitC-1; avoid repurposing memory pins for additional peripherals, particularly
 GPIO35–37 on Octal-memory variants.
 [Espressif board guide](https://documentation.espressif.com/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.0.html).
@@ -83,7 +83,7 @@ GPIO35–37 on Octal-memory variants.
 | Pump driver electrical interface | HW-517 identified; 24 V power and 3.3 V / 10 kHz PWM match the common D4184 module specification. Confirm three separate modules, actual component ratings, flyback diodes, startup current/temperature, and LOW/off behavior through reset. Firmware only requests LOW after it starts. |
 | Emergency stop and electrode power | No physical interlock inputs or PSU backend exist. Firmware cannot turn off an independently powered electrode supply. Keep electrode power disconnected for monitoring tests. |
 | Turbidity | Confirm label, connector pinout, supply and maximum output voltage, then select input conditioning and calibration. Do not substitute an unrelated voltage-to-NTU equation. |
-| pH/EC calibration | Both calibration flags remain false. Verify standards and manual liquid temperature before treating readings as calibrated. Check for interference when sensors and pumps operate together. |
+| anode/cathode pH calibration | Both calibration flags remain false. Verify each probe in pH 7 and pH 4 buffers before treating readings as calibrated. Check for interference when sensors and pumps operate together. |
 | Loop timing and watchdog | FSM, sampling, TFT, and serial share one task. SDK idle-task watchdog checks do not supervise successful completion of this application loop. There is no dedicated fast shutdown task or application watchdog. |
 | Manual pump APIs | `set_manual_duty()` and direct `start_all()` bypass FSM readiness checks. They are supervised bench APIs, not an operator safety interface; normal firmware has no parser; the separate bench image now provides timed commands. |
 | Persistent records | Calibration changes made through APIs and the 60-record RAM history are lost on reboot. |
@@ -99,12 +99,8 @@ GPIO35–37 on Octal-memory variants.
    an SDK error because the SPI module provides no acknowledgement.
 3. Verify GPIO4/5/6 remain LOW after boot and through reset using an instrument.
    Validate the external driver's off behavior before connecting powered pumps.
-4. Check sensor voltages before connecting ADC inputs. pH uses GPIO8 directly;
-   EC uses a 10 kOhm series / 20 kOhm-to-ground divider into GPIO10, gain 1.5.
-   The specified board outputs are up to 3.0 V for
-   [SEN0161-V2](https://wiki.dfrobot.com/sen0161-v2) and 3.4 V for
-   [DFR0300 V2](https://wiki.dfrobot.com/dfr0300).
-5. Confirm pH/EC responses with reference solutions and verify the TFT's seconds
+4. Check both SEN0161-V2 board outputs. Connect the anode board directly to GPIO8 and the cathode board directly to GPIO10 after removing the old EC divider.
+5. Confirm anode/cathode pH responses with reference solutions and verify the TFT's seconds
    value advances. An in-range disconnected analog input can look plausible;
    software voltage checks do not prove a probe is connected.
 6. After driver compatibility is established, use a supervised pump bench

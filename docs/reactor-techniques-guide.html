@@ -89,7 +89,7 @@ a { color: #187e87; text-decoration: none; }
 <li><a href="#fsm">2. Guarded finite-state machine</a><span>3</span></li>
 <li><a href="#pumps">3. PWM and coordinated pump control</a><span>4</span></li>
 <li><a href="#adc">4. ADC sampling and noise reduction</a><span>5</span></li>
-<li><a href="#calibration">5. Calibration, compensation and hysteresis</a><span>6</span></li>
+<li><a href="#calibration">5. Calibration, two independent probes</a><span>6</span></li>
 <li><a href="#data">6. Explicit errors and circular storage</a><span>7</span></li>
 <li><a href="#testing">7. Dependency injection and simulation</a><span>8</span></li>
 <li><a href="#display">8. Display strips and DMA synchronization</a><span>9</span></li>
@@ -104,7 +104,7 @@ a { color: #187e87; text-decoration: none; }
 <div class="eyebrow">01 · Organization and execution</div>
 <h2>Layered architecture<br>and the main loop</h2>
 <p>The firmware separates <strong>what the system should do</strong> from <strong>how devices and peripherals do it</strong>. This makes hardware changes local and allows application logic to run in host tests.</p>
-<div class="flow"><div class="box"><strong>Application</strong><br>Managers and FSM</div><span class="arrow">→</span><div class="box"><strong>Device drivers</strong><br>pH, EC, pumps, TFT</div><span class="arrow">→</span><div class="box"><strong>HAL</strong><br>ADC, PWM, SPI, time</div><span class="arrow">→</span><div class="box"><strong>ESP-IDF</strong><br>ESP32-S3 hardware</div></div>
+<div class="flow"><div class="box"><strong>Application</strong><br>Managers and FSM</div><span class="arrow">→</span><div class="box"><strong>Device drivers</strong><br>anode pH, cathode pH, pumps, TFT</div><span class="arrow">→</span><div class="box"><strong>HAL</strong><br>ADC, PWM, SPI, time</div><span class="arrow">→</span><div class="box"><strong>ESP-IDF</strong><br>ESP32-S3 hardware</div></div>
 <table><tr><th>Layer</th><th>Put this logic here</th><th>Project example</th></tr>
 <tr><td>Application</td><td>Coordination, state transitions, storage and presentation</td><td><code>sensor_manager::sample()</code></td></tr>
 <tr><td>Device driver</td><td>Device-specific conversion and operating behavior</td><td>Voltage → pH in <code>ph.cpp</code></td></tr>
@@ -112,7 +112,7 @@ a { color: #187e87; text-decoration: none; }
 <h3>Follow one complete cycle</h3>
 <ol>
 <li><code>src/main.cpp</code> enters <code>app::init()</code>, then <code>app::run()</code>.</li>
-<li>The loop samples pH, EC and turbidity voltage and pushes a timestamped snapshot into history.</li>
+<li>The loop samples anode pH, cathode pH and turbidity voltage and pushes a timestamped snapshot into history.</li>
 <li>The FSM receives a Tick with current readings and readiness flags.</li>
 <li>The display and serial telemetry present values, status and state.</li>
 <li>The monitor waits on the calibration queue until a request arrives or sampling is due.</li>
@@ -138,7 +138,7 @@ a { color: #187e87; text-decoration: none; }
 <tr><td>Active operation / lost readiness</td><td>Attempt shutdown and record reason</td><td>Latched FAULT</td></tr>
 <tr><td>FAULT / Reset</td><td>Readiness restored and shutdown succeeds</td><td>INIT; initialize again</td></tr></table>
 <h3>Understand the startup guards</h3>
-<p><code>start_blocker()</code> returns the first failed check: external fault; pump availability and callbacks; nonzero saved duties; verified flows; fresh sensor data; available and calibrated pH, EC and turbidity; available and closed interlocks; and a power callback.</p>
+<p><code>start_blocker()</code> returns the first failed check: external fault; pump availability and callbacks; nonzero saved duties; verified flows; fresh sensor data; available and calibrated anode pH, cathode pH and turbidity; available and closed interlocks; and a power callback.</p>
 <p>A sample needs a nonzero sequence and a timestamp no later than now. Age greater than <strong>3,000 ms</strong> is stale. Priming times out at <strong>60,000 ms</strong>, including a FlowConfirmed event arriving at that deadline.</p>
 <h3>How to extend the FSM</h3>
 <ol>
@@ -209,35 +209,24 @@ const int mean = sum / 32;
 <h3>Why average a block?</h3>
 <p>A mean reduces random sample noise. For independent, zero-mean noise, the standard deviation of the mean scales approximately as 1/√N: 32 samples can reduce it by about 5.7 times. Correlated noise, offset and sensor calibration errors do not follow that improvement.</p>
 <p>This is a fresh <strong>block average</strong> for each read, not a moving window across application cycles. Checking clipping before averaging prevents one saturated sample from disappearing inside an acceptable-looking mean.</p>
-<div class="note"><strong>Two calibrations:</strong> ADC calibration maps raw counts to pin voltage. Sensor calibration maps board voltage to pH or EC. A calibrated ADC does not mean the probe has been calibrated. Missing ADC calibration is an initialization failure.</div>
+<div class="note"><strong>Two calibrations:</strong> ADC calibration maps raw counts to pin voltage. Sensor calibration maps board voltage to pH. A calibrated ADC does not mean the probe has been calibrated. Missing ADC calibration is an initialization failure.</div>
 <div class="exercise"><strong>Exercise:</strong> consider 31 raw readings of 2,000 and one of 4,095.<br><strong>Expected:</strong> integer mean = 2,065, but <code>clipped = true</code>. The sensor driver rejects the reading despite its plausible mean.</div>
-<p class="source">Read: src/hal/adc/adc.cpp · src/hal/adc/adc.h · src/driver/ph/ph.cpp · src/driver/ec/ec.cpp</p>
+<p class="source">Read: src/hal/adc/adc.cpp · src/hal/adc/adc.h · src/driver/ph/ph.cpp</p>
 <div class="footer"><span>Reactor firmware · ADC and filtering</span><span>5 / 11</span></div>
 </section>
 
 <section class="page" id="calibration">
 <div class="eyebrow">05 · Conversion algorithms</div>
-<h2>Calibration, compensation<br>and hysteresis</h2>
+<h2>Calibration, two independent probes</h2>
 <h3>pH: a line through two reference points</h3>
 <p>The pH driver uses voltages measured in pH 7 and pH 4 buffers. Its default estimates are 1,500 mV and 2,032.44 mV, with <code>calibrated = false</code>.</p>
 <pre>pH = 7 + 3 × (V − V7) / (V7 − V4)
 V = 1,766.22 mV, V7 = 1,500 mV, V4 = 2,032.44 mV
 pH = 7 + 3 × 266.22 / (−532.44) = 5.50</pre>
 <p>Measure stable reference voltages, populate <code>PhCalibration</code>, then call <code>sensor_manager::set_ph_calibration()</code> and check its return value. The driver accepts V7 strictly between 1,322 and 1,678 mV, and V4 strictly between 1,854 and 2,210 mV. These windows prevent a zero or reversed slope. Output must be finite and in pH 0–14. No pH temperature compensation is implemented.</p>
-<h3>EC: divider correction and temperature normalization</h3>
-<p>The EC input uses a 10 kΩ / 20 kΩ divider, so board voltage is pin voltage × 1.5. The driver converts to conductivity and normalizes to 25 °C using a manually supplied liquid temperature.</p>
-<pre>Vboard = Vpin × 1.5
-raw_EC = Vboard_mV / 164
-EC25 = raw_EC × K / [1 + 0.0185 × (T − 25)]
-
-At Vpin = 154.488 mV, K = 1 and T = 25 °C:
-Vboard = 231.732 mV → EC25 = 1.413 mS/cm
-At the same voltage and T = 30 °C: EC25 ≈ 1.293 mS/cm</pre>
-<p>Determine each correction factor from stable readings in the low and high standards: <code>K = reference_EC25 × [1 + 0.0185 × (T − 25)] / raw_EC</code>, using the reference value at 25 °C. Apply both through <code>set_ec_calibration()</code>; each must be strictly between 0.5 and 1.5. <code>set_ec_temperature()</code> accepts 0–40 °C. The serial calibration command saves the EC factors in NVS. The temperature setting stays in RAM.</p>
-<h3>Hysteresis: avoid rapid range switching</h3>
-<p>The previous range's factor gives a pre-compensation estimate. Above 2.5 mS/cm, choose the high factor; below 2.0 mS/cm, choose the low factor; between the thresholds, keep the current range. Use the chosen factor for EC25. The boundaries themselves do not force a switch.</p>
-<div class="exercise"><strong>Exercise:</strong> start in low range with both factors equal to 1; feed raw EC values 2.4 → 2.6 → 2.3 → 1.9.<br><strong>Expected:</strong> low → high → high → low. Default coefficients still produce <code>NeedsCalibration</code>, even when values look reasonable.</div>
-<p class="source">Read: src/driver/ph/ph.cpp · src/driver/ec/ec.cpp · src/common/system_config.h</p>
+<h3>One calibration per electrode</h3>
+<p>The monitor reads anode pH on GPIO8 and cathode pH on GPIO10. Each board has its own pH 7 and pH 4 voltages. Saving one probe’s references updates only that driver instance and its NVS record.</p>
+<p class="source">Read: src/driver/ph/ph.cpp · src/application/calibration_console/calibration.cpp</p>
 <div class="footer"><span>Reactor firmware · Calibration algorithms</span><span>6 / 11</span></div>
 </section>
 
@@ -335,7 +324,7 @@ Next strip ← task resumes ← semaphore signal</pre>
 <h2>Defensive configuration<br>and feature extension</h2>
 <p>Defensive programming validates inputs where they enter a subsystem. Shared configuration expresses board-wide rules; drivers check device constraints; the HAL checks peripheral capabilities and SDK errors.</p>
 <table><tr><th>Boundary</th><th>Existing validation</th></tr>
-<tr><td>Shared pin ownership</td><td>Distinct pH/EC pins; no sensor/display/pump conflicts</td></tr>
+<tr><td>Shared pin ownership</td><td>Distinct pH probe pins; no sensor/display/pump conflicts</td></tr>
 <tr><td>Display configuration</td><td>Distinct permitted pins and vertical offset 0–80</td></tr>
 <tr><td>Pump commands</td><td>Valid index; finite duty within 0–100%; readiness</td></tr>
 <tr><td>Sensor conversion</td><td>Clipping, finite voltages, physical output ranges</td></tr>
@@ -353,7 +342,6 @@ Next strip ← task resumes ← semaphore signal</pre>
 <li>Test valid input, initialization failure, bad values, calibration status, display formatting and FSM rejection.</li>
 </ol>
 <p>Turbidity already participates in FSM readiness checks. Implementing its acquisition removes only one blocker; flow, interlock, calibration and power-control requirements still apply.</p>
-<div class="note"><strong>Separate measurements and derived values.</strong> The planned EC-based theoretical-pH result belongs in the application layer as a separate field. It must not overwrite electrode-measured pH or live in the EC hardware driver. No such calculation currently exists.</div>
 <div class="exercise"><strong>Exercise:</strong> configure pH to use GPIO4 in a host pin-conflict test.<br><strong>Expected:</strong> shared validation rejects it before ADC setup because GPIO4 is assigned to a pump.</div>
 <p class="source">Read: src/common/system_config.{h,cpp} · src/application/sensor_manager/sensor_manager.cpp · main/CMakeLists.txt</p>
 <div class="footer"><span>Reactor firmware · Configuration and extension</span><span>10 / 11</span></div>
@@ -374,7 +362,7 @@ Next strip ← task resumes ← semaphore signal</pre>
 <tr><td>Layered orchestration</td><td><code>src/application/app.cpp</code><br><code>docs/architecture.md</code></td></tr>
 <tr><td>State machine / guards</td><td><code>src/application/state_machine/state_machine.cpp</code><br><code>docs/state_machine.md</code></td></tr>
 <tr><td>Pump sequencing / PWM</td><td><code>src/application/pump_manager/pump_manager.cpp</code><br><code>src/hal/pwm/pwm.cpp</code></td></tr>
-<tr><td>ADC, pH and EC</td><td><code>src/hal/adc/adc.cpp</code><br><code>src/driver/ph/ph.cpp</code> · <code>src/driver/ec/ec.cpp</code></td></tr>
+<tr><td>ADC and both pH probes</td><td><code>src/hal/adc/adc.cpp</code><br><code>src/driver/ph/ph.cpp</code></td></tr>
 <tr><td>Errors and ring buffer</td><td><code>src/common/sensor_data.h</code><br><code>src/application/data_store/data_store.cpp</code></td></tr>
 <tr><td>Simulation and injection</td><td><code>src/test/system_simulation.cpp</code><br><code>src/test/state_machine_test.cpp</code></td></tr>
 <tr><td>Strip rendering / DMA</td><td><code>src/driver/tft/tft.cpp</code><br><code>src/hal/lcd/lcd.cpp</code></td></tr>

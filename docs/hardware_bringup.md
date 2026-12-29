@@ -1,15 +1,6 @@
-> Update 2026-11-13: the separate TS-300B 10k/10k divider is confirmed installed.
-> The hardware-test image now enables GPIO11 voltage acquisition with gain 2.
-> Normal monitoring retains its disabled default. The installation-pending notes
-> below describe the original bring-up configuration; NTU calibration is still pending.
-
 # Integrated hardware test — ESP32-S3 N16R8
 
-Updated 2026-11-03. This replaces the pump-only test. The test image runs pH,
-EC, TFT, a 60-record RAM history, and supervised timed pump commands together.
-TS-300B raw-voltage support is included but disabled: the user confirmed no
-voltage divider is installed. No hardware has been flashed or verified here.
-Electrode power must remain physically disconnected; PSU control is not implemented.
+The test image samples both pH probes and TS-300B voltage, updates the TFT and keeps 60 records in RAM while supervising timed pump commands. Keep electrode power disconnected during water tests.
 
 ## Wiring reference
 
@@ -20,9 +11,9 @@ Use GPIO numbers printed on the DevKitC-1, not XIAO D-pin names.
 | Inlet HW-517 TRIG/PWM | 4 | Grothen G328, 24 V, 3 x 5 mm tubing |
 | Outlet 1 HW-517 TRIG/PWM | 5 | NKP-DA-S10B, 24 V |
 | Outlet 2 HW-517 TRIG/PWM | 6 | NKP-DA-S10B, 24 V |
-| pH analog | 8 | SEN0161-V2; verify output before connection |
-| EC analog | 10 | Output → 10 kΩ → GPIO10 → 20 kΩ → GND |
-| Turbidity analog, reserved | 11 | TS-300B: AO must stay disconnected until a divider is installed |
+| Anode pH analog | 8 | SEN0161-V2; verify output before connection |
+| Cathode pH analog | 10 | Second SEN0161-V2 board A directly to GPIO10 after removing the old EC divider |
+| Turbidity analog | 11 | TS-300B AO through its installed 10 kΩ / 10 kΩ divider |
 | TFT SCL / SDA | 7 / 9 | SPI clock / MOSI |
 | TFT RES / DC | 1 / 2 | ST7789 240 x 240, no exposed CS |
 | Native USB | 19 / 20 | Reserved for the board's native USB connection |
@@ -39,14 +30,11 @@ flyback protection and keeping the driver input off during reset.
 [The supplier specification](https://www.elecrow.com/ts-300b-turbidity-sensor-water-turbidity-module-turbidity-detection-module.html)
 lists a 5 V supply and 0–4.5 V analog output. Do not connect AO directly to GPIO11.
 Disabling acquisition in software does not protect a physically connected pin.
-Proposed wiring: AO → 10 kΩ → GPIO11 → 10 kΩ → GND, with common ground.
+Installed wiring: AO → 10 kΩ → GPIO11 → 10 kΩ → GND, with common ground.
 This gives a divider gain of 2 and at most 2.25 V at the ADC for a 4.5 V output.
 Measure the actual output and divided voltage before connecting GPIO11.
 
-After installing and verifying the divider, set `SensorConfig::turbidity_enabled`
-to `true` in `src/common/system_config.h`, then rebuild and flash. Its default
-`false` intentionally leaves this ADC input untouched. Adjust
-`turbidity_divider_gain` if using a different verified divider.
+The test enables GPIO11 using the installed divider gain of 2.
 The TFT then shows reconstructed board voltage and `VOLTAGE ONLY`; no NTU
 conversion is invented. Raw voltage does not satisfy the production FSM's
 calibrated turbidity requirement. An enabled turbidity channel must return valid
@@ -78,9 +66,8 @@ The native-USB configuration is isolated in `build/hardware-test`, using
    driver protection, and reset-time pull-downs. Keep electrode power disconnected.
 2. Boot using native USB. Expect `INTEGRATED HARDWARE TEST`. Send `status` if
    the banner was missed. Commands are not echoed; press Enter to send them.
-3. Check pH/EC serial readings and the TFT update approximately once per second.
-   Uncalibrated estimates are accepted for this water test. Turbidity shows
-   `NOT READY` while disabled. RAM history stores the latest 60 snapshots and
+3. Check that the anode and cathode pH readings on the TFT update approximately once per second.
+   Uncalibrated estimates are accepted for this water test. Turbidity shows board voltage. RAM history stores the latest 60 snapshots and
    is lost on reboot; there is no history export command.
 4. Confirm GPIO4/5/6 are low, then connect motor power. All pumps must stay off.
    Check reset and power-up behavior separately: firmware cannot control pins
@@ -98,7 +85,7 @@ Wait for each run to finish before issuing the next command. Watch direction,
 leaks, and the other two pumps remaining stopped. Avoid dry running.
 
 6. Run the combined system with `run all 10`. Saved duties are 90%, 65%, and 42%
-   at 10 kHz / 10-bit. Confirm pH/EC readings and the screen continue updating
+   at 10 kHz / 10-bit. Confirm anode and cathode pH readings and the screen continue updating
    while pumps run; check for electrical noise, resets, and lost ADC readings.
 7. Send `stop` + Enter, or `!` without Enter, during a run. Verify all motors
    physically stop. Repeat with a short timed run to check automatic stop.
@@ -107,8 +94,7 @@ leaks, and the other two pumps remaining stopped. Avoid dry running.
    Expected volumes at the previously measured operating points are 70, 49, and
    21 mL in 60 seconds. These are targets, not new measurements or acceptance
    tolerances. Record actual volumes under the installed tubing/head conditions.
-9. Once the turbidity divider is installed and verified, enable the channel and
-   repeat simultaneous tests. Compare clear and cloudy samples by voltage only.
+9. Verify the separate turbidity divider and repeat simultaneous tests. Compare clear and cloudy samples by voltage only.
    Do not claim NTU accuracy until a valid calibration model is established.
 
 ## Command behavior and task ownership
@@ -125,7 +111,7 @@ subscribed to a 2-second panic-enabled watchdog. The priority-1 monitoring task
 owns sensors, TFT, and history. One-element queues copy records and pump state
 between tasks; monitoring never writes pump outputs.
 
-Starts require fresh usable pH/EC (and raw turbidity voltage if enabled).
+Starts require fresh usable anode and cathode pH (and raw turbidity voltage if enabled).
 An invalid record or a record older than 3 seconds stops pumps and latches a
 fault until reboot. A stuck sensor/display operation therefore cannot keep
 refreshing monitoring readiness. A returned display error disables rendering
@@ -161,7 +147,7 @@ Its console configuration can differ from the native-USB test configuration.
 | Check | Result |
 | --- | --- |
 | Off at boot/reset; physical disconnect | Not tested |
-| pH and EC live values and reference calibration | Not tested |
+| Anode and cathode pH live values and reference calibration | Not tested |
 | TFT refresh during simultaneous pump operation | Not tested |
 | Individual and combined timed pump runs | Not tested |
 | STOP, timeout, USB loss, sensor-staleness shutdown | Not tested |

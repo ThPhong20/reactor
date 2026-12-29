@@ -22,10 +22,10 @@ sensor_data::Record reading()
     sensor_data::Record result;
     result.sequence = 1;
     result.sampled_at_ms = 100;
-    result.sensors.ph.status = sensor_data::Status::NeedsCalibration;
-    result.sensors.ph.value = 7;
-    result.sensors.ec.status = sensor_data::Status::NeedsCalibration;
-    result.sensors.ec.value = 1;
+    result.sensors.anode_ph.status = sensor_data::Status::NeedsCalibration;
+    result.sensors.anode_ph.value = 7;
+    result.sensors.cathode_ph.status = sensor_data::Status::NeedsCalibration;
+    result.sensors.cathode_ph.value = 1;
     return result;
 }
 }
@@ -63,7 +63,7 @@ int main(int argc, char** argv)
         session.command("stop", 100);
         require(stops == 1, "STOP must work without sensor data");
     } else if (scenario == "invalid_start") {
-        record.sensors.ec.value = std::numeric_limits<float>::quiet_NaN();
+        record.sensors.cathode_ph.value = std::numeric_limits<float>::quiet_NaN();
         session.update(record);
         session.command("run all 10", 100);
         require(writes == 0, "invalid reported value must block startup");
@@ -100,7 +100,7 @@ int main(int argc, char** argv)
             return 0;
         }
         if (scenario == "invalid_running") {
-            record.sensors.ph.status = sensor_data::Status::AdcError;
+            record.sensors.anode_ph.status = sensor_data::Status::AdcError;
             session.update(record);
             session.tick(101);
         } else {

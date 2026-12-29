@@ -10,7 +10,7 @@ struct Sample {
 };
 
 // Uses 12-bit sampling, 12 dB attenuation, and per-channel voltage calibration.
-// Units are created on demand; pH/EC use ADC1, reserved turbidity GPIO11 uses ADC2.
+// Units are created on demand; anode/cathode pH use ADC1, reserved turbidity GPIO11 uses ADC2.
 bool configure(int gpio);
 // Average 32 samples, then convert the mean through ESP-IDF ADC calibration.
 // On SDK failure, clear the output; never return the previous successful sample.

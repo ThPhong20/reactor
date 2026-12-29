@@ -19,7 +19,7 @@ struct Reading {
     int raw = 0; // Averaged 12-bit ADC count, useful for wiring diagnostics.
     float pin_mv = std::numeric_limits<float>::quiet_NaN();
     float board_mv = std::numeric_limits<float>::quiet_NaN();
-    float value = std::numeric_limits<float>::quiet_NaN(); // pH, EC25 mS/cm, or turbidity NTU.
+    float value = std::numeric_limits<float>::quiet_NaN(); // pH or turbidity NTU.
 };
 
 
@@ -46,11 +46,10 @@ inline bool has_value(const Reading& reading)
 }
 
 
-// A snapshot of all sensors at a single point in time, including the manually supplied temperature.
+// A snapshot of all sensors at a single point in time.
 struct Snapshot {
-    Reading ph;
-    Reading ec;
-    float ec_temperature_c = 25.0f; // Manual compensation input.
+    Reading anode_ph;
+    Reading cathode_ph;
     Reading turbidity; // Raw voltage only until NTU calibration is implemented.
 };
 

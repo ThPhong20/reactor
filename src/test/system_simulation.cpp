@@ -22,7 +22,7 @@
 namespace {
 constexpr unsigned iterations = 90;
 constexpr int ph_gpio = 8;
-constexpr int ec_gpio = 10;
+constexpr int cathode_gpio = 10;
 constexpr int turbidity_gpio = 11;
 constexpr std::size_t gpio_count = 12; // GPIO-indexed ADC1/ADC2 inputs.
 struct Finished {};
@@ -35,7 +35,7 @@ bool slow_sensor = false;
 bool display_failed = false;
 unsigned frames = 0;
 unsigned ph_errors = 0;
-unsigned ec_errors = 0;
+unsigned cathode_errors = 0;
 unsigned transferred_rows = 0;
 unsigned rows_after_failure = 0;
 std::array<bool, gpio_count> adc_ready{};
@@ -56,8 +56,8 @@ void require(bool condition, const char* message)
 
 // Select the cycles with an injected pH ADC failure.
 bool ph_failure() { return faults && cycle >= 20 && cycle < 25; }
-// Select the cycles with an injected EC ADC failure.
-bool ec_failure() { return faults && cycle >= 40 && cycle < 45; }
+// Select the cycles with an injected cathode pH ADC failure.
+bool cathode_failure() { return faults && cycle >= 40 && cycle < 45; }
 // Select the cycles with simulated slow TFT transfers.
 bool slow_display() { return faults && cycle >= 10 && cycle < 20; }
 
@@ -130,26 +130,26 @@ namespace hal::adc {
 // Validate and mark a simulated sensor ADC input ready.
 bool configure(int gpio)
 {
-    require(gpio == ph_gpio || gpio == ec_gpio || gpio == turbidity_gpio, "unexpected sensor GPIO");
+    require(gpio == ph_gpio || gpio == cathode_gpio || gpio == turbidity_gpio, "unexpected sensor GPIO");
     adc_ready[gpio] = true;
     return true;
 }
 // Advance virtual time and return synthetic ADC data or a failure.
 bool read(int gpio, Sample& sample)
 {
-    require((gpio == ph_gpio || gpio == ec_gpio || gpio == turbidity_gpio) && adc_ready[gpio], "uninitialized ADC input");
+    require((gpio == ph_gpio || gpio == cathode_gpio || gpio == turbidity_gpio) && adc_ready[gpio], "uninitialized ADC input");
     ++adc_reads[gpio];
     now_ms += 4; // Assumed duration for each averaged ADC read, not a benchmark.
-    if (slow_sensor && cycle == 30 && gpio == ec_gpio) now_ms += 4000;
+    if (slow_sensor && cycle == 30 && gpio == cathode_gpio) now_ms += 4000;
     sample = {};
-    if ((gpio == ph_gpio && ph_failure()) || (gpio == ec_gpio && ec_failure())) return false;
+    if ((gpio == ph_gpio && ph_failure()) || (gpio == cathode_gpio && cathode_failure())) return false;
     // Synthetic board voltages. These exercise the real sensor conversions;
     // they are not a model of reaction chemistry, precipitation, or flow.
     const float wave = std::sin(static_cast<float>(cycle) * 0.1f);
     if (gpio == turbidity_gpio) { sample = {830, 750.0f, false}; return true; }
     sample.raw = gpio == ph_gpio ? 2000 : 1000;
     sample.millivolts = gpio == ph_gpio ? 1500.0f + 40.0f * wave
-                                : (1.413f + 0.1f * wave) * 164.0f / 1.5f;
+                                : 1300.0f - 35.0f * wave;
     return true;
 }
 } // namespace hal::adc
@@ -209,21 +209,20 @@ void delay_ms(int interval_ms)
     require(interval_ms == 1000, "unexpected application delay");
     require(duty == std::array<float, 3>{0, 0, 0}, "pumps must remain off");
     require(logged("voltage only; NTU unavailable"), "uncalibrated turbidity NTU must remain unavailable");
-    require(logged("EC25 (manual T=25.00 C)"), "EC temperature assumption must be visible");
-    require(logged("pH unavailable") == ph_failure(), "pH failure/recovery mismatch");
-    require(logged("EC25 (manual T=25.00 C) unavailable") == ec_failure(), "EC failure/recovery mismatch");
+    require(logged("Anode pH unavailable") == ph_failure(), "pH failure/recovery mismatch");
+    require(logged("Cathode pH unavailable") == cathode_failure(), "Cathode pH failure/recovery mismatch");
     if (ph_failure()) {
         ++ph_errors;
-        require(!logged("pH="), "stale pH exposed after ADC failure");
+        require(!logged("Anode pH="), "stale pH exposed after ADC failure");
     }
-    if (ec_failure()) ++ec_errors;
+    if (cathode_failure()) ++cathode_errors;
     if (faults && cycle == 60) require(logged("TFT disabled or failed"), "display failure not reported");
     const auto interval = cycle ? now_ms - previous_sample_ms : 0;
     max_interval_ms = std::max(max_interval_ms, interval);
     previous_sample_ms = now_ms;
     trace << cycle << ',' << now_ms << ',' << interval << ','
           << (ph_failure() ? "ADC_ERROR" : "ESTIMATE") << ','
-          << (ec_failure() ? "ADC_ERROR" : "ESTIMATE") << ",VOLTAGE_ONLY,"
+          << (cathode_failure() ? "ADC_ERROR" : "ESTIMATE") << ",VOLTAGE_ONLY,"
           << (display_failed ? "FAILED" : slow_display() ? "SLOW" : "OK") << ",0,0,0\n";
     messages.clear();
     now_ms += interval_ms;
@@ -245,7 +244,7 @@ int main(int argc, char** argv)
         trace.open(output / "trace.csv");
         serial_log.open(output / "serial.log");
         require(trace && serial_log, "cannot create simulation output");
-        trace << "cycle,report_time_ms,report_interval_ms,ph,ec,turbidity,display,inlet_duty,outlet1_duty,outlet2_duty\n";
+        trace << "cycle,report_time_ms,report_interval_ms,anode_ph,cathode_ph,turbidity,display,inlet_duty,outlet1_duty,outlet2_duty\n";
         app::init();
         require(logged("all pumps stopped") && logged("TFT initialized"), "startup checks failed");
         require(app::reactor_state() == app::state_machine::State::Idle, "monitoring boots to IDLE");
@@ -253,9 +252,9 @@ int main(int argc, char** argv)
         require(logged("VERIFY PUMP FLOWS"), "blocked-start reason must be reported");
         messages.clear();
         try { app::run(); } catch (const Finished&) { /* End virtual run at its delay boundary. */ }
-        require(cycle == iterations && adc_reads[ph_gpio] == iterations && adc_reads[ec_gpio] == iterations && adc_reads[turbidity_gpio] == iterations,
+        require(cycle == iterations && adc_reads[ph_gpio] == iterations && adc_reads[cathode_gpio] == iterations && adc_reads[turbidity_gpio] == iterations,
                 "sampling did not continue for the full run");
-        require(ph_errors == (faults ? 5U : 0U) && ec_errors == (faults ? 5U : 0U), "unexpected sensor errors");
+        require(ph_errors == (faults ? 5U : 0U) && cathode_errors == (faults ? 5U : 0U), "unexpected sensor errors");
         require(rows_after_failure == 0, "display retried after latched failure");
         require(frames == (faults ? 61U : 91U), "unexpected completed frame count");
         std::ofstream summary(output / "summary.txt");
@@ -263,8 +262,8 @@ int main(int argc, char** argv)
                 << "Real app.cpp, sensor/pump managers and drivers, RAM store, TFT renderer, telemetry.\n"
                 << "Simulated HALs and virtual time; no FreeRTOS kernel or physical hardware.\n"
                 << "Cycles: " << cycle << "; virtual elapsed ms: " << now_ms << '\n'
-                << "pH/EC read attempts: " << adc_reads[ph_gpio] << '/' << adc_reads[ec_gpio] << '\n'
-                << "Injected pH/EC error samples: " << ph_errors << '/' << ec_errors << '\n'
+                << "anode/cathode pH read attempts: " << adc_reads[ph_gpio] << '/' << adc_reads[cathode_gpio] << '\n'
+                << "Injected anode/cathode pH error samples: " << ph_errors << '/' << cathode_errors << '\n'
                 << "Completed frames (including startup): " << frames << '\n'
                 << "TFT strips transferred: " << transferred_rows << '\n'
                 << "Maximum report interval ms: " << max_interval_ms << '\n'

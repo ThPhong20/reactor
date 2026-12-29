@@ -2,7 +2,7 @@
 #include "application/calibration_console/calibration.h"
 namespace app::calibration_console
 {
-// Initialize native USB command input and restore saved pH/EC settings.
+// Initialize native USB command input and restore saved anode/cathode pH settings.
 void init();
 // Start the independent serial/pump task after application initialization.
 void start();

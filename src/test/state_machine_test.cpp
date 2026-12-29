@@ -51,7 +51,7 @@ Inputs healthy()
     in.sample.sampled_at_ms = in.now_ms = 1000;
     in.pumps_ready = in.duties_ready = in.flows_verified = true;
     in.interlocks_available = in.interlocks_ok = true;
-    for (auto* reading : {&in.sample.sensors.ph, &in.sample.sensors.ec, &in.sample.sensors.turbidity}) {
+    for (auto* reading : {&in.sample.sensors.anode_ph, &in.sample.sensors.cathode_ph, &in.sample.sensors.turbidity}) {
         reading->status = sensor_data::Status::Ok;
         reading->value = 1;
     }
@@ -125,7 +125,7 @@ int main(int argc, char** argv)
         require(machine.start_blocker(boundary) == Reason::None, "exact age limit remains valid");
         bad = in; bad.now_ms = 999; reject(bad, Reason::StaleSensors);
         bad = in; bad.sample.sensors.turbidity = {}; reject(bad, Reason::SensorUnavailable);
-        for (auto member : {&sensor_data::Snapshot::ph, &sensor_data::Snapshot::ec,
+        for (auto member : {&sensor_data::Snapshot::anode_ph, &sensor_data::Snapshot::cathode_ph,
                             &sensor_data::Snapshot::turbidity}) {
             for (float value : {std::numeric_limits<float>::quiet_NaN(),
                                 std::numeric_limits<float>::infinity(), -1.0f}) {
@@ -134,7 +134,7 @@ int main(int argc, char** argv)
                 reject(bad, Reason::SensorUnavailable);
             }
         }
-        bad = in; bad.sample.sensors.ec.status = sensor_data::Status::NeedsCalibration;
+        bad = in; bad.sample.sensors.cathode_ph.status = sensor_data::Status::NeedsCalibration;
         reject(bad, Reason::SensorUncalibrated);
         bad = in; bad.interlocks_available = false; reject(bad, Reason::InterlocksUnavailable);
         bad = in; bad.interlocks_ok = false; reject(bad, Reason::InterlockOpen);
@@ -203,7 +203,7 @@ int main(int argc, char** argv)
         shutdown_order(); off(); return 0;
     }
     if (scenario == "invalid_running") {
-        in.sample.sensors.ec.value = std::numeric_limits<float>::quiet_NaN();
+        in.sample.sensors.cathode_ph.value = std::numeric_limits<float>::quiet_NaN();
         require(!machine.handle(Event::Tick, in) && machine.state() == State::Fault &&
                 machine.reason() == Reason::SensorUnavailable,
                 "invalid numeric value must shut down despite an OK sensor status");
@@ -232,8 +232,8 @@ int main(int argc, char** argv)
         off(); return 0;
     }
     if (scenario == "sensor_failure" || scenario == "reset") {
-        in.sample.sensors.ec.status = sensor_data::Status::AdcError;
-        require(!machine.handle(Event::Tick, in) && machine.state() == State::Fault, "required EC failure shuts down");
+        in.sample.sensors.cathode_ph.status = sensor_data::Status::AdcError;
+        require(!machine.handle(Event::Tick, in) && machine.state() == State::Fault, "required cathode pH failure shuts down");
         shutdown_order(); off();
         require(!machine.handle(Event::Reset, in), "fault cause must clear before reset");
         in = healthy();

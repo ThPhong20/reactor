@@ -20,13 +20,14 @@ cal show
 status codes. Never use clipped, failed, or out-of-range samples as references.
 Check the normal sensor telemetry for readable status explanations.
 
-## pH
+## Anode and cathode pH
 
 Rinse between reference buffers. Record stable board millivolts in pH 7.00 and
 pH 4.00 buffers at similar temperature, then enter:
 
 ```
-cal ph V7_mV V4_mV
+cal anode V7_mV V4_mV
+cal cathode V7_mV V4_mV
 ```
 
 Replace placeholders with your measured numbers. Accepted windows are
@@ -34,21 +35,10 @@ Replace placeholders with your measured numbers. Accepted windows are
 NVS and applies them to the initialized pH driver. Do not enter defaults as
 though they were measurements.
 
-## EC
-
-Measure board millivolts in 1.413 and 12.88 mS/cm standards. Calculate each
-factor using the standard's reference conductivity at 25 C and measured liquid
-temperature T:
-    
-K = reference_EC25 * (1 + 0.0185 * (T - 25)) / (board_mV / 164)
-
-```
-cal ec Klow Khigh
-```
-
-Both factors must be strictly between 0.5 and 1.5. Values are saved and applied.
-The operating compensation temperature remains manually configured (default
-25 C); this command does not measure temperature or change that setting.
+Use only the measured pair from the selected probe. The anode keeps the original
+GPIO8 calibration key `ph_v1` and accepts the older `cal ph` command.
+The cathode uses `cathode_ph_v1` and starts with factory estimates. Old EC
+coefficients are ignored. The web calibration form uses the same two commands.
 
 ## TS-300B turbidity
 
@@ -64,7 +54,7 @@ additional reference measurements are still needed.
 
 ## Persistence and failures
 
-`cal show` prints saved pairs. pH/EC records are validated and restored after
+`cal show` prints saved pairs. The two pH records are validated and restored after
 sensor initialization on reboot. Invalid records are rejected. Storage failures
 are reported; firmware never automatically erases the NVS partition. A saved
 record may fail to apply if the sensor is not initialized; the console reports

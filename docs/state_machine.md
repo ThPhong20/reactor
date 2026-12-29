@@ -57,7 +57,7 @@ START checks, in order:
 4. Actual pump flows have been verified. Nonzero duties alone do not establish this.
 5. A sample exists and is no more than 3 seconds old, measured from acquisition
    start, without a future timestamp. The TFT uses the same freshness rule.
-6. pH, required EC, and required turbidity all have usable, calibrated readings.
+6. Anode pH, cathode pH, and turbidity all have usable, calibrated readings.
 7. Interlock inputs are implemented and report acceptable conditions.
 8. A real power-control callback exists.
 
@@ -78,8 +78,7 @@ Existing pump-driver hardware failures remain latched until reboot. In the
 incomplete production configuration, RESET cannot satisfy the full readiness
 checks; correct hardware problems and reboot for monitoring recovery.
 
-Theoretical-pH calculation is not used as a control guard in this implementation.
-Measured EC is required. The existing measured pH remains a separate input.
+Both electrode pH readings participate independently in the freshness, validity and calibration checks.
 
 ## Interfaces and ownership
 

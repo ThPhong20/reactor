@@ -146,9 +146,12 @@ controller owns its PWM writes from a single task.
 4. Stop the pump with 0% duty or `stop_all()`. Record its measured operating duty.
 5. Repeat for the other pumps, then check flows with all three operating together.
 
-There is no automatic conversion from mL/min to duty and no flow feedback yet.
-For example, 70 mL/min does not imply 70% duty. The manual APIs are C++ calls;
-serial command parsing has not been added.
+The web flow controls convert a target to PWM. For the Grothen G328 inlet,
+the measured linear fit gives `PWM (%) = (flow_mL_min + 69.56428) / 1.66214`
+within 65–100% PWM. The outlet conversions use their individual reference points.
+The USB manual commands and PWM calibration tests still take explicit duties.
+The preset duties used by the hardware-test image and direct preset starts
+remain separate from the web flow calculation. [Web flow controls](web_dashboard.md)
 
 ## Verification
 

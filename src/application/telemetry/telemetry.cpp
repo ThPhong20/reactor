@@ -72,17 +72,15 @@ void report_sensor_initialization(bool ready)
 {
     drivers::serial::write_line(ready ? "Configured sensor inputs initialized."
                                     : "One or more sensor inputs failed initialization; check reading status.");
-    drivers::serial::write_line("pH has no temperature compensation. EC temperature is MANUAL; default 25 C.");
-    drivers::serial::write_line("TS-300B reports board voltage. NTU conversion and EC-based theoretical pH are pending.");
+    drivers::serial::write_line("Both pH probes use two-point calibration without temperature compensation.");
+    drivers::serial::write_line("TS-300B reports board voltage. NTU conversion is pending.");
 }
 
-// Print pH, EC, and turbidity readings with their status.
+// Print anode pH, cathode pH, and turbidity readings with their status.
 void report_sensors(const sensor_data::Snapshot& readings)
 {
-    report_reading("pH", "pH", readings.ph);
-    char name[64];
-    std::snprintf(name, sizeof(name), "EC25 (manual T=%.2f C)", readings.ec_temperature_c);
-    report_reading(name, "mS/cm", readings.ec);
+    report_reading("Anode pH", "pH", readings.anode_ph);
+    report_reading("Cathode pH", "pH", readings.cathode_ph);
     report_reading("Turbidity", "NTU", readings.turbidity);
 }
 

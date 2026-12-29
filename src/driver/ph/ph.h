@@ -3,15 +3,16 @@
 #include "common/sensor_data.h"
 #include "common/system_config.h"
 
-// pH device conversion and calibration; uses the ADC HAL.
 namespace drivers::ph {
+// Each probe owns its input pin and its own pair of buffer voltages.
+class Sensor {
+public:
+    bool init(const system_config::PhConfig& config);
+    sensor_data::Reading read() const;
+    bool set_calibration(const system_config::PhCalibration& calibration);
 
-// Validate pH calibration and configure its ADC input.
-bool init(const system_config::PhConfig& config);
-// Convert an ADC sample to pH, or return an explicit error.
-sensor_data::Reading read();
-// Apply BOTH measured buffer voltages. Runtime updates last until reboot;
-// put measured values in default_sensor_config() to retain them in firmware.
-bool set_calibration(const system_config::PhCalibration& calibration);
-
+private:
+    system_config::PhConfig settings{};
+    bool ready = false;
+};
 } // namespace drivers::ph

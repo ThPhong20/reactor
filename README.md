@@ -1,6 +1,6 @@
 # ESP32-S3 Reactor Monitoring & Control
 
-Embedded firmware for monitoring pH and electrical conductivity, displaying sensor readings, and controlling three peristaltic pumps in a reactor system.
+Embedded firmware for monitoring anode pH, cathode pH, and turbidity, displaying sensor readings, and controlling three peristaltic pumps in a reactor system.
 
 **Stack:** C++ · ESP-IDF · ESP32-S3 · ADC · SPI/TFT · PWM
 
@@ -18,7 +18,7 @@ ESP-IDF C++ firmware organized around the reactor system architecture.
 The design targets the ESP32-S3 DevKitC-1 N16R8 and uses the installed SDK's
 default C++ standard (currently C++26).
 
-The monitor reads pH, EC and turbidity voltage, keeps 60 samples in RAM and
+The monitor reads anode pH, cathode pH and turbidity voltage, keeps 60 samples in RAM and
 updates the TFT. Native USB provides independent timed pump commands, calibration
 storage and optional streaming. Automatic START awaits flow verification,
 interlocks and power control. See [the state machine](docs/state_machine.md)
@@ -50,7 +50,6 @@ reactor/
 │   ├── driver/
 │   │   ├── pump_pwm/           # Pump PWM driver
 │   │   ├── ph/                 # pH driver
-│   │   ├── ec/                 # EC driver
 │   │   ├── turbidity/          # TS-300B raw-voltage driver
 │   │   ├── tft/                # Text renderer for 240x240 TFT
 │   │   └── serial/             # Serial output driver
@@ -126,16 +125,15 @@ Outlet 2 uses 42%, measured at 21 mL/min.
 Saved duties are applied only when explicitly commanded, not at startup.
 See [pump control](docs/pumps.md) for APIs, calibration, and host tests.
 
-pH (SEN0161-V2) uses GPIO8; EC (DFR0300 V2 K=1) uses GPIO10 through a 10k/20k
-voltage divider. The main loop averages 32 ADC samples per sensor and sends
-periodic readings when streaming is enabled. Default coefficients are marked as
-uncalibrated estimates. EC uses a manual temperature setting, initially 25 C.
+Two SEN0161-V2 boards connect directly to GPIO8 (anode pH) and GPIO10
+(cathode pH). Remove the former EC divider from GPIO10 before connecting the
+cathode board. Each probe has its own two-buffer calibration in NVS.
 See [sensor acquisition](docs/sensors.md) for wiring, calibration, and tests.
 
 Each sample is saved with its uptime and status in a 60-record RAM history,
 then sent to serial telemetry and the GMT130/ST7789 240x240 TFT. The TFT uses
 GPIO7 SCLK, GPIO9 MOSI, GPIO2 DC, and GPIO1 RESET on the DevKitC-1 N16R8.
 GPIO11 (ADC2 channel 0) reads TS-300B board voltage through its installed
-10 kΩ / 10 kΩ divider. NTU conversion and EC-based theoretical pH remain pending.
+10 kΩ / 10 kΩ divider. NTU conversion remains pending.
 RAM history clears at power-off. NVS retains the saved sensor calibration.
 See [sensor storage and TFT](docs/display.md) and the [code review](docs/code_review.md).

@@ -10,6 +10,6 @@
 - [System architecture](architecture.md): layer boundaries, module responsibilities,
   board configuration, and implementation status.
 - [Pump control](pumps.md): GPIO mapping, adjustable PWM duties, calibration, and tests.
-- [pH and EC sensors](sensors.md): wiring, acquisition, conversion, calibration, and tests.
+- [Anode pH, cathode pH and turbidity](sensors.md): wiring, acquisition, conversion, calibration, and tests.
 - [Sensor storage and TFT](display.md): RAM history, display wiring, data flow, and status messages.
 - [Mobile sensor dashboard](web_dashboard.md) covers Wi-Fi setup, live status, and Excel export.

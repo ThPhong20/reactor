@@ -89,17 +89,17 @@ esp_err_t report(httpd_req_t* request, std::uint32_t session)
         state = reactor_state();
         pending = calibration_console::calibration_active();
     }
-    char ph[24], ec[24], turb[24];
-    voltage(ph, result.sample.ph);
-    voltage(ec, result.sample.ec);
+    char anode_ph[24], cathode_ph[24], turb[24];
+    voltage(anode_ph, result.sample.anode_ph);
+    voltage(cathode_ph, result.sample.cathode_ph);
     voltage(turb, result.sample.turbidity);
     char response[640];
     const auto size = std::snprintf(response, sizeof(response),
-        R"json({"state":"%s","lease":%s,"generation":%lu,"pending":%s,"duties":[%.2f,%.2f,%.2f],"ticket":%lu,"message":"%s","has_sample":%s,"ph_mv":%s,"ec_mv":%s,"turb_mv":%s,"ph_status":"%s","ec_status":"%s","turb_status":"%s"})json",
+        R"json({"state":"%s","lease":%s,"generation":%lu,"pending":%s,"duties":[%.2f,%.2f,%.2f],"ticket":%lu,"message":"%s","has_sample":%s,"anode_ph_mv":%s,"cathode_ph_mv":%s,"turb_mv":%s,"anode_ph_status":"%s","cathode_ph_status":"%s","turb_status":"%s"})json",
         state_machine::name(state), lease ? "true" : "false", static_cast<unsigned long>(generation), pending ? "true" : "false",
         duties[0], duties[1], duties[2], static_cast<unsigned long>(result.ticket),
         result.message ? result.message : "", result.has_sample ? "true" : "false",
-        ph, ec, turb, sensor_status_text(result.sample.ph), sensor_status_text(result.sample.ec),
+        anode_ph, cathode_ph, turb, sensor_status_text(result.sample.anode_ph), sensor_status_text(result.sample.cathode_ph),
         sensor_status_text(result.sample.turbidity));
     if (size < 0 || size >= static_cast<int>(sizeof(response))) return ESP_FAIL;
     httpd_resp_set_type(request, "application/json");

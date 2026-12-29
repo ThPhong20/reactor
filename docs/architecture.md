@@ -6,7 +6,7 @@ The ESP32-S3 DevKitC-1 N16R8 uses two tasks for monitoring and serial control. T
 flowchart LR
     USB[Native USB] --> Console[Serial control task]
     Console -->|one calibration request| Monitor[Monitoring task]
-    ADC[pH / EC / turbidity] --> Monitor
+    ADC[Anode pH / cathode pH / turbidity] --> Monitor
     Monitor --> History[60 records in RAM]
     History --> FSM[Reactor state machine]
     History --> TFT[TFT changed rows]
@@ -23,7 +23,7 @@ flowchart LR
 
 - **Manual pump.** In IDLE, `pump inlet 90 5` commands the inlet at 90% duty for five seconds. Each pump has its own deadline. The serial task checks deadlines and USB presence on a 20 ms schedule. Sampling, display transfers and flash storage run outside the control lock. The 20 ms interval is a scheduling target. Physical stop latency still needs measurement.
 - **Shutdown.** The control lock serializes FSM transitions and PWM writes. Both `pump stop` and `!` send STOP through the FSM. Its shutdown callback cancels all manual timers and attempts to stop every pump, including after a failed write. A single-channel stop in IDLE leaves the other channels on their own timers. A detected USB disconnect ends an active manual run.
-- **Calibration.** The serial task validates the command and copies its action and numeric values into a one-item queue. A pending request reserves the sensors and blocks pump starts. The monitor wakes on a request during the sample delay and commits new coefficients before applying them. pH and EC use the same validity limits at entry and on restore. NVS also holds one turbidity reference pair.
+- **Calibration.** The serial task validates the command and copies its action and numeric values into a one-item queue. A pending request reserves the sensors and blocks pump starts. The monitor wakes on a request during the sample delay and commits new coefficients before applying them. The two pH driver instances use separate NVS records and validate both buffer voltages on save and restore. NVS also holds one turbidity reference pair.
 - **Reporting.** `stream on` enables periodic sensor reports. Boot defaults to quiet monitoring. Command replies and state changes use the same nonblocking USB transport. A full TX buffer can drop a line.
 
 [Serial commands and calibration](serial_calibration.md) · [FSM guards and transitions](state_machine.md)
@@ -55,13 +55,13 @@ and the monitoring task’s calibration queue. [Wi-Fi setup and export](web_dash
 
 | Peripheral | GPIO | Configuration |
 | --- | --- | --- |
-| pH, SEN0161-V2 | 8 | Direct ADC input, two-buffer calibration |
-| EC, DFR0300 V2 K=1 | 10 | 10 kΩ / 20 kΩ divider, EC compensated to 25 °C using manual temperature |
+| Anode pH, SEN0161-V2 | 8 | Direct ADC input, two-buffer calibration |
+| Cathode pH, SEN0161-V2 | 10 | Direct ADC input, independent two-buffer calibration |
 | Turbidity, TS-300B | 11 | 10 kΩ / 10 kΩ divider, board voltage with gain 2 |
 | Inlet, outlet 1, outlet 2 | 4, 5, 6 | 10 kHz, 10-bit PWM. Saved duties 90%, 65%, 42% for targets 70, 49, 21 mL/min |
 | ST7789 TFT | 7, 9, 2, 1 | SPI clock, data, DC, reset respectively |
 
-Automatic reactor START remains blocked pending combined flow verification, calibrated sensor readiness, physical interlocks and an electrode power-control backend. The turbidity reference still needs a conversion model for NTU. EC-based theoretical pH is also pending. [Pump configuration](pumps.md) · [Sensor acquisition](sensors.md)
+Automatic reactor START remains blocked pending combined flow verification, calibrated sensor readiness, physical interlocks and an electrode power-control backend. The turbidity reference still needs a conversion model for NTU. [Pump configuration](pumps.md) · [Sensor acquisition](sensors.md)
 
 ## Hardware-test image and host tests
 

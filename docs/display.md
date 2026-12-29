@@ -9,7 +9,7 @@ confirmed for this project. The sibling bench project is unchanged.
 
 ```mermaid
 flowchart LR
-    Sensors[pH, EC, and turbidity drivers] --> Manager[Sensor manager]
+    Sensors[Anode pH, cathode pH, and turbidity drivers] --> Manager[Sensor manager]
     Manager --> Store[RAM history: 60 samples]
     Store --> Display[Display manager]
     Display --> Driver[TFT text renderer]
@@ -22,7 +22,7 @@ flowchart LR
 `src/common/sensor_data.h` defines three layers of data:
 
 - `Reading`: status, raw ADC count, pin voltage, sensor-board voltage, value.
-- `Snapshot`: pH, EC25 in mS/cm, turbidity board voltage and status, and the manual EC temperature.
+- `Snapshot`: anode pH, cathode pH and turbidity, each with its own status.
 - `Record`: one snapshot, sample time in milliseconds since boot, sample number.
 
 `src/application/data_store/` keeps the most recent 60 records in a fixed RAM
@@ -55,7 +55,7 @@ Wiring updated on 2026-11-01. Use actual ESP32 GPIO numbers, not XIAO D-pin labe
 Use 3.3 V logic and power/backlight connections appropriate to the module,
 as in the bench setup. Backlight is not controlled by a GPIO. SDA/SCL on this
 TFT are **SPI**, not I2C. SPI2 is dedicated to this display because it has no CS.
-GPIO8/10 are pH/EC inputs, GPIO11 is reserved for turbidity, and GPIO4/5/6
+GPIO8/10 are anode/cathode pH inputs, GPIO11 is reserved for turbidity, and GPIO4/5/6
 remain pump outputs.
 
 `DisplayConfig` in `src/common/system_config.h` holds the pin mapping and
@@ -76,13 +76,13 @@ pixel data, inversion enabled, zero vertical offset. Some modules need
 ```text
 IDLE
 12 S
-PH 7.00
+ANODE PH 7.00
 NEEDS CALIBRATION
-EC 1.41 MS/CM
+CATHODE PH 8.50
 NEEDS CALIBRATION
-TURB -- NTU
-NOT READY
-T 25.0 C MANUAL
+TURB 2.36 V
+VOLTAGE ONLY
+
 VERIFY PUMP FLOWS
 ```
 
@@ -92,12 +92,7 @@ an estimate or unavailable sensor, and red means a reading error. The text
 also states the status so color is not the only indication.
 
 The top row shows the FSM state during live monitoring, and the last row shows
-the first blocked-start reason or fault. EC still reports conductivity normalized
-to 25 C. For the default configuration, IDLE/VERIFY PUMP FLOWS is expected.
-
-Turbidity has a reserved data field but its acquisition driver is still a
-scaffold, so it displays `--` and `NOT READY`. The temperature is a manual EC
-compensation input, not a temperature sensor reading. EC is normalized to 25 C.
+the first blocked-start reason or fault. For the default configuration, IDLE/VERIFY PUMP FLOWS is expected.
 
 At startup the TFT shows `WAITING FOR DATA`. The formatter labels a record
 older than three seconds `STALE DATA` when asked to redraw it. This is not an

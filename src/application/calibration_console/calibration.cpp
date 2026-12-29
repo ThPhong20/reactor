@@ -14,7 +14,7 @@ namespace
 {
 using drivers::serial::write_line;
 using Values = std::array<float, 2>;
-constexpr char ph_key[] = "ph_v1", ec_key[] = "ec_v1", turbidity_key[] = "turb_ref_v1";
+constexpr char anode_key[] = "ph_v1", cathode_key[] = "cathode_ph_v1", turbidity_key[] = "turb_ref_v1";
 nvs_handle_t storage;
 bool ready = false;
 
@@ -28,7 +28,7 @@ bool load(const char* key, Values& values)
 // Report each stored pair, including the optional turbidity reference point.
 void show()
 {
-    for (const char* key : {ph_key, ec_key, turbidity_key}) {
+    for (const char* key : {anode_key, cathode_key, turbidity_key}) {
         Values values{};
         char message[96];
         if (load(key, values)) {
@@ -48,10 +48,10 @@ void init()
         write_line("Calibration storage unavailable");
     if (ready) pump_calibration::load(storage);
     Values v{};
-    if (load(ph_key, v) && !sensor_manager::set_ph_calibration({v[0], v[1], true}))
-        write_line("Saved pH calibration rejected");
-    if (load(ec_key, v) && !sensor_manager::set_ec_calibration({v[0], v[1], true}))
-        write_line("Saved EC calibration rejected");
+    if (load(anode_key, v) && !sensor_manager::set_ph_calibration(system_config::PhProbe::Anode, {v[0], v[1], true}))
+        write_line("Saved anode pH calibration rejected");
+    if (load(cathode_key, v) && !sensor_manager::set_ph_calibration(system_config::PhProbe::Cathode, {v[0], v[1], true}))
+        write_line("Saved cathode pH calibration rejected");
 }
 
 const char* parse(const calibration_console::Arguments& args, Request& request)
@@ -62,14 +62,11 @@ const char* parse(const calibration_console::Arguments& args, Request& request)
     }
     if (args.count != 4 || !args.number(2, request.first) || !args.number(3, request.second))
         return "ERROR: expected two finite calibration values; use help";
-    if (args[1] == "ph") {
-        request.action = Action::Ph;
+    // "ph" retains the original GPIO8 command for existing serial scripts.
+    if (args[1] == "ph" || args[1] == "anode" || args[1] == "cathode") {
+        request.action = args[1] == "cathode" ? Action::CathodePh : Action::AnodePh;
         if (!system_config::PhCalibration{request.first, request.second, true}.valid())
             return "ERROR: pH reference voltages outside supported windows";
-    } else if (args[1] == "ec") {
-        request.action = Action::Ec;
-        if (!system_config::EcCalibration{request.first, request.second, true}.valid())
-            return "ERROR: EC factors must be between 0.5 and 1.5";
     } else if (args[1] == "turb") {
         request.action = Action::Turbidity;
         if (request.first < 0 || request.second <= 0 || request.second > 4500)
@@ -91,8 +88,8 @@ const char* execute(const Request& request, sensor_data::Snapshot* reading)
         char message[180];
         std::snprintf(
             message, sizeof(message),
-            "board mV: pH=%.2f EC=%.2f turb=%.2f; status=%d/%d/%d; inspect errors before using readings",
-            s.ph.board_mv, s.ec.board_mv, s.turbidity.board_mv, int(s.ph.status), int(s.ec.status),
+            "board mV: anode pH=%.2f cathode pH=%.2f turb=%.2f; status=%d/%d/%d; inspect errors before using readings",
+            s.anode_ph.board_mv, s.cathode_ph.board_mv, s.turbidity.board_mv, int(s.anode_ph.status), int(s.cathode_ph.status),
             int(s.turbidity.status));
         write_line(message);
         return nullptr;
@@ -106,8 +103,8 @@ const char* execute(const Request& request, sensor_data::Snapshot* reading)
         show();
         return nullptr;
     }
-    const bool ph = request.action == Action::Ph;
-    const char* key = ph ? ph_key : request.action == Action::Ec ? ec_key : turbidity_key;
+    const bool anode = request.action == Action::AnodePh;
+    const char* key = anode ? anode_key : request.action == Action::CathodePh ? cathode_key : turbidity_key;
     const Values values{request.first, request.second};
     // Keep the live coefficients until the new record has been committed.
     if (nvs_set_blob(storage, key, values.data(), sizeof(values)) != ESP_OK || nvs_commit(storage) != ESP_OK) {
@@ -116,8 +113,8 @@ const char* execute(const Request& request, sensor_data::Snapshot* reading)
     if (request.action == Action::Turbidity) {
         return "Saved turbidity reference (replaces previous point); NTU conversion not implemented";
     }
-    const bool applied = ph ? sensor_manager::set_ph_calibration({request.first, request.second, true})
-                            : sensor_manager::set_ec_calibration({request.first, request.second, true});
+    const auto probe = anode ? system_config::PhProbe::Anode : system_config::PhProbe::Cathode;
+    const bool applied = sensor_manager::set_ph_calibration(probe, {request.first, request.second, true});
     return applied ? "Calibration saved and applied" : "Saved, but sensor unavailable; not applied live";
 }
 } // namespace app::calibration

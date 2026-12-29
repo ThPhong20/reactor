@@ -15,7 +15,7 @@ namespace
 std::array<float, 3> outputs{};
 bool write_ok = true;
 int starts = 0;
-int samples = 0, ph_updates = 0, ec_updates = 0;
+int samples = 0, ph_updates = 0, cathode_updates = 0;
 // Include the failed expression when a serial sequence produces an unexpected result.
 #define REQUIRE(condition)                                                                                     \
     do {                                                                                                       \
@@ -67,14 +67,10 @@ sensor_data::Snapshot sample()
     ++samples;
     return {};
 }
-bool set_ph_calibration(const system_config::PhCalibration&)
+bool set_ph_calibration(system_config::PhProbe probe, const system_config::PhCalibration&)
 {
-    ++ph_updates;
-    return true;
-}
-bool set_ec_calibration(const system_config::EcCalibration&)
-{
-    ++ec_updates;
+    if (probe == system_config::PhProbe::Anode) ++ph_updates;
+    else ++cathode_updates;
     return true;
 }
 } // namespace app::sensor_manager
@@ -148,7 +144,13 @@ int main(int argc, char** argv)
             poll();
             REQUIRE(ph_updates == 1 && !busy() && fake::records.count("ph_v1"));
             init();
-            REQUIRE(ph_updates == 2); // Restore persisted values.
+            REQUIRE(ph_updates == 2 && cathode_updates == 0); // Legacy pH record belongs to the anode.
+            send("cal cathode 1460 2070\n");
+            poll();
+            REQUIRE(cathode_updates == 1 && ph_updates == 2);
+            REQUIRE(fake::records.at("ph_v1") != fake::records.at("cathode_ph_v1"));
+            init();
+            REQUIRE(ph_updates == 3 && cathode_updates == 2);
         } else if (scenario == "queue_wait") {
             poll(1000);
             REQUIRE(fake::now == 1000000 && samples == 0);
@@ -156,19 +158,19 @@ int main(int argc, char** argv)
             poll(1000);
             REQUIRE(fake::now == 1000000 && samples == 1 && !busy());
         } else if (scenario == "calibration_inputs") {
-            send("cal ph 1322 2032\ncal ec 0.5 1.0\ncal turb nan 2000\n");
+            send("cal anode 1322 2032\ncal ec 0.5 1.0\ncal turb nan 2000\n");
             REQUIRE(!busy() && fake::records.empty());
             send("cal turb 0 1234\n");
             poll();
-            REQUIRE(fake::records.count("turb_ref_v1") == 1 && ph_updates == 0 && ec_updates == 0);
+            REQUIRE(fake::records.count("turb_ref_v1") == 1 && ph_updates == 0 && cathode_updates == 0);
             send("cal show\n");
             poll();
             REQUIRE(fake::output.find("turb_ref_v1: 0.00000 1234.00000") != std::string::npos);
         } else if (scenario == "storage_failure") {
             fake::commit_ok = false;
-            send("cal ec 1.0 1.0\n");
+            send("cal cathode 1460 2070\n");
             poll();
-            REQUIRE(ec_updates == 0 && !fake::records.count("ec_v1") && !busy());
+            REQUIRE(cathode_updates == 0 && !fake::records.count("cathode_ph_v1") && !busy());
         } else if (scenario == "stream") {
             REQUIRE(!streaming());
             send("stream on\n");
@@ -193,10 +195,10 @@ int main(int argc, char** argv)
             poll_input();
             const auto generation = start_generation();
             REQUIRE(std::string_view(start_web("all", 70, 30, browser, generation, false)) == "Timed run started");
-            REQUIRE(outputs[0] == 90 && outputs[1] == 65 && outputs[2] == 42);
+            REQUIRE(std::abs(outputs[0] - 83.96662f) < 0.001f && outputs[1] == 65 && outputs[2] == 42);
             fake::now = 2000000;
             poll_input();
-            REQUIRE(outputs[0] == 90);
+            REQUIRE(std::abs(outputs[0] - 83.96662f) < 0.001f);
             REQUIRE(!renew_web(browser + 1));
             REQUIRE(renew_web(browser));
             fake::now = 6000000;
@@ -210,6 +212,25 @@ int main(int argc, char** argv)
             fake::now = 7000000;
             poll_input();
             REQUIRE(outputs == off);
+        } else if (scenario == "web_inlet_calibration") {
+            using namespace app::manual_pumps;
+            const auto run = [](std::string_view pump, float flow) {
+                return std::string_view(start_web(pump, flow, 5, 42, start_generation(), false));
+            };
+            REQUIRE(run("inlet", 38.4f).substr(0, 5) == "ERROR");
+            REQUIRE(run("inlet", 96.7f).substr(0, 5) == "ERROR");
+            REQUIRE(run("all", 97.0f).substr(0, 5) == "ERROR");
+            REQUIRE(starts == 0);
+            REQUIRE(run("inlet", 38.47482f) == "Timed run started");
+            REQUIRE(std::abs(outputs[0] - 65.0f) < 0.001f);
+            stop_web("all");
+            REQUIRE(run("inlet", 96.64972f) == "Timed run started");
+            REQUIRE(std::abs(outputs[0] - 100.0f) < 0.001f);
+            REQUIRE(outputs[1] == 0 && outputs[2] == 0);
+            stop_web("all");
+            REQUIRE(run("all", 90.0f) == "Timed run started");
+            REQUIRE(std::abs(outputs[1] - 83.57143f) < 0.001f);
+            REQUIRE(std::abs(outputs[2] - 54.0f) < 0.001f);
         } else if (scenario == "web_calibration") {
             using namespace app::calibration;
             std::uint32_t ticket = 0;
@@ -220,9 +241,9 @@ int main(int argc, char** argv)
             poll();
             const auto result = last_calibration();
             REQUIRE(result.ticket == ticket && result.has_sample && samples == 1 && !calibration_active());
-            REQUIRE(submit({Action::Ec, 1.1f, 0.9f}, &ticket) == nullptr);
+            REQUIRE(submit({Action::CathodePh, 1460, 2070}, &ticket) == nullptr);
             poll();
-            REQUIRE(last_calibration().ticket == ticket && ec_updates == 1 && fake::records.count("ec_v1") == 1);
+            REQUIRE(last_calibration().ticket == ticket && cathode_updates == 1 && fake::records.count("cathode_ph_v1") == 1);
         } else if (scenario == "pump_calibration_log") {
             using namespace app::calibration;
             namespace log = app::pump_calibration;

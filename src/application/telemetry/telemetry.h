@@ -15,7 +15,7 @@ void report_startup();
 void report_pump_initialization(bool ready);
 // Report sensor initialization and currently missing features.
 void report_sensor_initialization(bool ready);
-// Print pH, EC, and turbidity readings with their status.
+// Print anode pH, cathode pH, and turbidity readings with their status.
 void report_sensors(const sensor_data::Snapshot& readings);
 
 } // namespace app::telemetry

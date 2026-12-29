@@ -1,3 +1,9 @@
+## Current sensor configuration
+
+GPIO8 measures anode pH and GPIO10 measures cathode pH. Each SEN0161-V2 has independent calibration. GPIO11 samples turbidity board voltage. The EC measurements and planned EC-derived pH mentioned in the development history below belong to the earlier configuration. Physical verification of both pH channels together is pending. [Architecture](architecture.md) · [Calibration](serial_calibration.md)
+
+## Development history
+
 > **2026-12-14 dashboard update.** The normal firmware has an optional mobile
 > dashboard for live system and sensor status, with Excel export of up to 60
 > readings. LAN and hotspot builds, 86 host tests, and browser checks passed.

@@ -1,6 +1,6 @@
 # Host system simulation
 
-The 2026-11-30 host run exercised the normal monitoring loop against synthetic
+The dual-pH host run exercised the normal monitoring loop against synthetic
 inputs and a virtual clock. The console suite separately exercises commands,
 pump timers and calibration with deterministic task and queue adapters.
 
@@ -12,8 +12,7 @@ telemetry. Simulated ADC, PWM, LCD, clock/delay, and serial boundaries replace
 hardware. Each scenario runs the real application loop for 90 cycles with a
 virtual clock. A host-only exception ends the infinite loop at its delay boundary.
 
-The inputs are synthetic voltages around the default pH and EC calibration
-points. They are not predictions of the reactor chemistry. The turbidity input supplies board voltage. NTU and theoretical pH remain pending. Pumps remain at zero duty,
+The inputs are synthetic voltages around the two default pH calibration points. They are not predictions of the reactor chemistry. The turbidity input supplies board voltage. NTU conversion remains pending. Pumps remain at zero duty,
 matching current application behavior. Pump actuation/failure scenarios are
 covered separately by the existing pump host tests.
 
@@ -49,24 +48,24 @@ Generated outputs are ignored build artifacts and are regenerated on each run.
 
 | Scenario | Injected behavior | Result |
 | --- | --- | --- |
-| Normal | Changing pH/EC voltages over 90 cycles | Passed; 90 reads per sensor, 91 complete TFT frames including startup |
+| Normal | Changing anode/cathode pH voltages over 90 cycles | Passed; 90 reads per sensor, 91 complete TFT frames including startup |
 | Slow TFT | Cycles 10–19: 20 ms per strip instead of 2 ms | Passed; monitoring continues, report spacing grows |
-| pH failure | Cycles 20–24: ADC read fails | Passed; pH unavailable, EC continues; pH recovers afterward |
-| EC failure | Cycles 40–44: ADC read fails | Passed; EC unavailable, pH continues; EC recovers afterward |
+| Anode pH failure | Cycles 20–24: ADC read fails | Passed; anode unavailable, cathode continues; anode recovers afterward |
+| Cathode pH failure | Cycles 40–44: ADC read fails | Passed; cathode unavailable, anode continues; cathode recovers afterward |
 | TFT timeout | Cycle 60: simulated 250 ms failure response | Passed; failure reported, further TFT writes stop, sensor sampling continues through cycle 89 |
-| Slow sensor | Separate run, cycle 30: EC read delayed by 4 seconds | Passed after fix; batch marked stale, next normal batch recovers |
+| Slow sensor | Separate run, cycle 30: cathode pH read delayed by 4 seconds | Passed after fix; batch marked stale, next normal batch recovers |
 | Pump startup | All cycles | Passed; all simulated outputs remain zero |
 
-| 90-cycle run | pH / EC / turbidity reads | Completed TFT updates including boot | Strips sent | Virtual elapsed time |
+| 90-cycle run | Anode pH / cathode pH / turbidity reads | Completed TFT updates including boot | Strips sent | Virtual elapsed time |
 | --- | --- | --- | --- | --- |
-| Normal | 90 / 90 / 90 | 91 | 242 | 91,564 ms |
-| Injected faults | 90 / 90 / 90 | 61 | 167 | 92,006 ms |
-| Slow EC read | 90 / 90 / 90 | 91 | 244 | 95,568 ms |
+| Normal | 90 / 90 / 90 | 91 | 258 | 91,596 ms |
+| Injected faults | 90 / 90 / 90 | 61 | 173 | 92,072 ms |
+| Slow cathode pH read | 90 / 90 / 90 | 91 | 260 | 95,600 ms |
 
 Previously, the same normal scenario sent 910 strips. Caching each row’s text
-and color avoided 668 transfers. The fault run still erased failed readings,
+and color avoided 652 transfers. The fault run still erased failed readings,
 reported the TFT timeout, and continued collecting samples after display shutdown.
-The slow EC scenario inserted a four-second delay at cycle 30, showed stale
+The slow cathode pH scenario inserted a four-second delay at cycle 30, showed stale
 data for that batch and recovered on cycle 31.
 
 ## Timing interpretation

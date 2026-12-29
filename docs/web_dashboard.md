@@ -1,7 +1,7 @@
 # Mobile dashboard
 
 The ESP32-S3 serves two pages on the local network. **Status monitoring** shows
-the reactor state, sample age, pH, EC, and turbidity. **System control** contains
+the reactor state, sample age, anode pH, cathode pH, and turbidity. **System control** contains
 the pump controls and calibration forms. On a phone, select the setting and
 then the pump or sensor.
 
@@ -24,10 +24,14 @@ configuration and firmware files private because they contain the credentials.
 
 Unlock **System control** with the web control password. Select a pump or **All
 pumps**, then enter the flow target in mL/min and a duration of 1–60 whole seconds.
-The group run uses a 70/30 split for the two outlets. PWM is an estimate from
-each pump's measured reference. Check actual flow before treating the target as
-a measured value. Automatic reactor operation remains blocked by its readiness
-checks.
+The Grothen G328 inlet uses the linear calibration fit
+`Q = 1.66214 × PWM − 69.56428`. For a flow target `Q` in mL/min, the dashboard
+and firmware use `PWM (%) = (Q + 69.56428) ÷ 1.66214`. A target of 70 mL/min
+commands about 84.0% PWM. The fit covers 65–100% PWM, or about 38.47–96.65 mL/min.
+The dashboard accepts 38.5–96.6 mL/min in 0.1 mL/min steps.
+
+The group run retains the 70/30 outlet split and each outlet's own reference
+point. The whole group request is rejected if any requested PWM is out of range. Automatic reactor operation remains blocked by its readiness checks.
 
 The shared firmware task supervises the deadlines. A browser check-in renews
 web supervision for four seconds. Closing or leaving the control page stops
@@ -40,10 +44,10 @@ motor power disconnect accessible during testing.
 ## Sensor calibration
 
 Calibration requires IDLE with all manual pumps stopped. **Read sensor voltages**
-takes a fresh sample and reports pH, EC, and turbidity board voltages and statuses
+takes a fresh sample and reports anode pH, cathode pH, and turbidity board voltages and statuses
 without changing saved settings. The monitoring task owns sensor reads and NVS.
 
-Enter measured pH reference voltages, the calculated EC calibration factors, or
+Enter the selected probe’s measured pH 7 and pH 4 reference voltages, or
 a known turbidity reference and measured voltage. The web forms use the same
 validation and persistence as the [USB calibration commands](serial_calibration.md).
 Saving a turbidity reference leaves the live output in volts.
@@ -51,10 +55,10 @@ Saving a turbidity reference leaves the live output in volts.
 ## Research CSV
 
 **Export CSV (.csv)** downloads up to 60 samples in chronological order. Use
-`time_since_boot_s` as the X-axis and `ph`, `ec25_ms_per_cm`, and
+`time_since_boot_s` as the X-axis and `anode_ph`, `cathode_ph`, and
 `turbidity_board_voltage_v` as the measurement columns. The remaining columns give
-the sample number, sensor statuses, EC compensation temperature and source, and
-pH and EC board voltages. Missing or invalid plotted measurements stay blank.
+the sample number, sensor statuses, and
+the two pH board voltages in mV. Missing or invalid plotted measurements stay blank.
 Time and history reset when the ESP32 reboots.
 
 ## Hardware checks

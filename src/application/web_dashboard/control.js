@@ -1,12 +1,17 @@
 'use strict';
 
 const references = {
-  inlet: {flow: 70, duty: 90},
   outlet1: {flow: 49, duty: 65},
   outlet2: {flow: 21, duty: 42}
 };
 
+const inletSlope = 1.66214;
+const inletIntercept = -69.56428;
+const inletMinFlow = inletSlope * 65 + inletIntercept;
+const inletMaxFlow = inletSlope * 100 + inletIntercept;
+
 function estimatedDuty(pump, flow) {
+  if (pump === 'inlet') return (flow - inletIntercept) / inletSlope;
   const reference = references[pump];
   return flow * reference.duty / reference.flow;
 }
@@ -27,14 +32,20 @@ function updateEstimate(form) {
     return;
   }
   const flows = flowSettings(pump, target);
-  if (Object.entries(flows).some(([name, flow]) => estimatedDuty(name, flow) > 100)) {
+  if (flows.inlet !== undefined && (flows.inlet < inletMinFlow || flows.inlet > inletMaxFlow)) {
+    const message = 'Enter an inlet target from 38.5 to 96.6 mL/min (65–100% calibrated PWM).';
+    input.setCustomValidity(message);
+    output.textContent = message;
+    return;
+  }
+  if (Object.entries(flows).some(([name, flow]) => name !== 'inlet' && estimatedDuty(name, flow) > 100)) {
     const message = 'This flow would require more than 100% PWM.';
     input.setCustomValidity(message);
     output.textContent = message;
     return;
   }
   output.textContent = pump === 'group'
-    ? 'Outlet 1 · ' + flows.outlet1.toFixed(1) + ' mL/min | Outlet 2 · ' + flows.outlet2.toFixed(1) + ' mL/min'
+    ? 'Inlet PWM · ' + estimatedDuty('inlet', flows.inlet).toFixed(1) + '% | Outlet 1 · ' + flows.outlet1.toFixed(1) + ' mL/min | Outlet 2 · ' + flows.outlet2.toFixed(1) + ' mL/min'
     : 'Estimated PWM · ' + estimatedDuty(pump, target).toFixed(1) + '%';
 }
 
@@ -73,8 +84,8 @@ const runButtons = document.querySelectorAll('form[data-action] button:not([type
 const stopButtons = document.querySelectorAll('[data-stop]');
 const pumpNames = ['inlet', 'outlet1', 'outlet2'];
 const calibrationCommands = {
-  'Save pH calibration': 'ph',
-  'Save EC calibration': 'ec',
+  'Save anode pH calibration': 'anode',
+  'Save cathode pH calibration': 'cathode',
   'Save reference point': 'turb'
 };
 const session = (crypto.getRandomValues(new Uint32Array(1))[0] || 1).toString(16).padStart(8, '0');
@@ -114,7 +125,7 @@ async function send(command, key = password) {
 }
 
 function showVoltages(result) {
-  for (const sensor of ['ph', 'ec', 'turb']) {
+  for (const sensor of ['anode_ph', 'cathode_ph', 'turb']) {
     const value = result[sensor + '_mv'];
     const voltage = Number.isFinite(value) ? value.toFixed(1) + ' mV' : 'Unavailable';
     byId(sensor + '-voltage').textContent = voltage + ' · ' + result[sensor + '_status'];

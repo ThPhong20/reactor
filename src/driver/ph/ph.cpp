@@ -6,14 +6,8 @@
 
 namespace drivers::ph {
 
-namespace {
-system_config::PhConfig settings{};
-bool ready = false;
-
-} // namespace
-
 // Validate pH calibration and configure its ADC input.
-bool init(const system_config::PhConfig& config)
+bool Sensor::init(const system_config::PhConfig& config)
 {
     ready = false;
     if (!config.calibration.valid() || !hal::adc::configure(config.gpio)) {
@@ -25,7 +19,7 @@ bool init(const system_config::PhConfig& config)
 }
 
 // Save valid pH reference voltages for subsequent readings.
-bool set_calibration(const system_config::PhCalibration& calibration)
+bool Sensor::set_calibration(const system_config::PhCalibration& calibration)
 {
     if (!ready || !calibration.valid()) {
         return false;
@@ -35,7 +29,7 @@ bool set_calibration(const system_config::PhCalibration& calibration)
 }
 
 // Convert an ADC sample to pH, or return an explicit error.
-sensor_data::Reading read()
+sensor_data::Reading Sensor::read() const
 {
     sensor_data::Reading result; // Fresh result: a failed read cannot reuse old pH.
     if (!ready) {

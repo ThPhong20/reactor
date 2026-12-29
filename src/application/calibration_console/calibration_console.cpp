@@ -75,7 +75,7 @@ void dispatch()
     } else if (args[0] == "help" && args.count == 1) {
         write_line(
             "pump inlet|outlet1|outlet2 DUTY SECONDS | pump NAME stop | pump stop | pump status | ! stops all");
-        write_line("stream on/off | cal read | cal ph V7_mV V4_mV | cal ec Klow Khigh | cal turb NTU board_mV "
+        write_line("stream on/off | cal read | cal anode|cathode V7_mV V4_mV | cal turb NTU board_mV "
                    "| cal show");
     } else {
         write_line("Use help for calibration and pump commands");

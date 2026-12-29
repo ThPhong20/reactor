@@ -4,7 +4,7 @@
 
 namespace app::hardware_test {
 
-// Integrate timed pump commands with fresh pH/EC data for supervised water tests.
+// Integrate timed pump commands with fresh anode/cathode pH data for supervised water tests.
 // Estimates are allowed here; this does not relax the production reactor FSM.
 class Session {
 public:
@@ -29,7 +29,7 @@ public:
     const char* status(std::uint64_t now_ms) const;
 
 private:
-    // Require fresh usable pH/EC; optionally require the enabled turbidity voltage channel.
+    // Require fresh usable anode/cathode pH; optionally require the enabled turbidity voltage channel.
     const char* blocker(std::uint64_t now_ms) const;
     Controller pumps_;
     bool require_turbidity_;

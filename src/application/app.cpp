@@ -81,12 +81,12 @@ void publish(const Cycle& cycle, bool logging_enabled)
     // Confirm startup on the UART bridge even while USB streaming is disabled.
     if (cycle.sample.sequence == 1 || cycle.sample.sequence == 3) {
         const auto& sensors = cycle.sample.sensors;
-        std::printf("Reactor sample %llu at %llu ms: FSM=%s (%s), TFT=%s, board mV pH=%.0f EC=%.0f turb=%.0f\n",
+        std::printf("Reactor sample %llu at %llu ms: FSM=%s (%s), TFT=%s, board mV anode pH=%.0f cathode pH=%.0f turb=%.0f\n",
                     static_cast<unsigned long long>(cycle.sample.sequence),
                     static_cast<unsigned long long>(cycle.sample.sampled_at_ms),
                     state_machine::name(cycle.state), state_machine::description(cycle.reason),
                     display_ready ? "updated" : "unavailable",
-                    sensors.ph.board_mv, sensors.ec.board_mv, sensors.turbidity.board_mv);
+                    sensors.anode_ph.board_mv, sensors.cathode_ph.board_mv, sensors.turbidity.board_mv);
     }
     logging_enabled = logging_enabled && calibration_console::streaming();
 #endif

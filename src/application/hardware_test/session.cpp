@@ -7,9 +7,9 @@ namespace app::hardware_test {
 // Require fresh measurements, including estimates, without fabricating readiness.
 const char* Session::blocker(std::uint64_t now_ms) const
 {
-    if (!sensor_data::is_fresh(sample_, now_ms)) return "BLOCKED: waiting for fresh pH/EC monitoring data";
-    if (!sensor_data::has_value(sample_.sensors.ph)) return "BLOCKED: pH reading invalid";
-    if (!sensor_data::has_value(sample_.sensors.ec)) return "BLOCKED: EC reading invalid";
+    if (!sensor_data::is_fresh(sample_, now_ms)) return "BLOCKED: waiting for fresh anode/cathode pH monitoring data";
+    if (!sensor_data::has_value(sample_.sensors.anode_ph)) return "BLOCKED: anode pH reading invalid";
+    if (!sensor_data::has_value(sample_.sensors.cathode_ph)) return "BLOCKED: cathode pH reading invalid";
     if (require_turbidity_ && sensor_data::effective_status(sample_.sensors.turbidity) != sensor_data::Status::RawOnly)
         return "BLOCKED: turbidity voltage invalid";
     return nullptr;

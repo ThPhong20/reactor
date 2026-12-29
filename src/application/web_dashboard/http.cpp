@@ -61,11 +61,11 @@ int encode(char* json, std::size_t capacity, const sensor_data::Record& record)
 {
     const auto& s = record.sensors;
     return std::snprintf(json, capacity,
-        R"json({"sequence":%llu,"sampled_at_ms":%llu,"ph":%s,"ph_mv":%s,"ph_status":"%s","ec":%s,"ec_mv":%s,"ec_status":"%s","ec_temp_c":%s,"turb_mv":%s,"turb_status":"%s"})json",
+        R"json({"sequence":%llu,"sampled_at_ms":%llu,"anode_ph":%s,"anode_ph_mv":%s,"anode_ph_status":"%s","cathode_ph":%s,"cathode_ph_mv":%s,"cathode_ph_status":"%s","turb_mv":%s,"turb_status":"%s"})json",
         static_cast<unsigned long long>(record.sequence),
         static_cast<unsigned long long>(record.sampled_at_ms),
-        value(s.ph).text, Number(s.ph.board_mv).text, sensor_status_text(s.ph),
-        value(s.ec).text, Number(s.ec.board_mv).text, sensor_status_text(s.ec), Number(s.ec_temperature_c).text,
+        value(s.anode_ph).text, Number(s.anode_ph.board_mv).text, sensor_status_text(s.anode_ph),
+        value(s.cathode_ph).text, Number(s.cathode_ph.board_mv).text, sensor_status_text(s.cathode_ph),
         Number(s.turbidity.board_mv).text, sensor_status_text(s.turbidity));
 }
 

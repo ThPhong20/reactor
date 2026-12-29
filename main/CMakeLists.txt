@@ -28,7 +28,6 @@ idf_component_register(
         "../src/application/pump_manager/pump_manager.cpp"
         "../src/driver/pump_pwm/pump_pwm.cpp"
         "../src/driver/ph/ph.cpp"
-        "../src/driver/ec/ec.cpp"
         "../src/driver/turbidity/turbidity.cpp"
         "../src/application/turbidity_manager/turbidity_manager.cpp"
         "../src/driver/serial/serial.cpp"

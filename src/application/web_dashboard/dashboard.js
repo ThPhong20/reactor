@@ -18,12 +18,12 @@ function showSensor(id, value, status) {
 
 function showSample(sample, statusOverride) {
   const status = key => statusOverride || sample[key + '_status'];
-  showSensor('ph', format(sample.ph, 2), status('ph'));
-  showSensor('ec', format(sample.ec, 3), status('ec'));
+  showSensor('anode_ph', format(sample.anode_ph, 2), status('anode_ph'));
+  showSensor('cathode_ph', format(sample.cathode_ph, 2), status('cathode_ph'));
   const volts = Number.isFinite(sample.turb_mv) ? sample.turb_mv / 1000 : null;
   showSensor('turb', format(volts, 3), status('turb'));
-  show('ph-mv', format(Number.isFinite(sample.ph_mv) ? sample.ph_mv / 1000 : null, 3, ' V'));
-  show('ec-temp', format(sample.ec_temp_c, 1, ' °C (manual)'));
+  show('anode_ph-mv', format(Number.isFinite(sample.anode_ph_mv) ? sample.anode_ph_mv / 1000 : null, 3, ' V'));
+  show('cathode_ph-mv', format(Number.isFinite(sample.cathode_ph_mv) ? sample.cathode_ph_mv / 1000 : null, 3, ' V'));
 }
 
 // Abort a stalled request before scheduling another poll.
@@ -64,14 +64,13 @@ function csvCell(value) {
 }
 
 function researchCsv(records) {
-  const headings = ['time_since_boot_s', 'ph', 'ec25_ms_per_cm', 'turbidity_board_voltage_v',
-    'sample_sequence', 'ph_status', 'ec_status', 'turbidity_status', 'ec_compensation_temperature_c',
-    'ec_temperature_source', 'ph_board_voltage_mv', 'ec_board_voltage_mv'];
+  const headings = ['time_since_boot_s', 'anode_ph', 'cathode_ph', 'turbidity_board_voltage_v',
+    'sample_sequence', 'anode_ph_status', 'cathode_ph_status', 'turbidity_status',
+    'anode_ph_board_voltage_mv', 'cathode_ph_board_voltage_mv'];
   const rows = records.map(sample => [
-    sample.sampled_at_ms / 1000, sample.ph, sample.ec,
+    sample.sampled_at_ms / 1000, sample.anode_ph, sample.cathode_ph,
     sample.turb_status === 'Voltage only' && Number.isFinite(sample.turb_mv) ? sample.turb_mv / 1000 : null,
-    sample.sequence, sample.ph_status, sample.ec_status, sample.turb_status, sample.ec_temp_c,
-    Number.isFinite(sample.ec_temp_c) ? 'manual' : '', sample.ph_mv, sample.ec_mv
+    sample.sequence, sample.anode_ph_status, sample.cathode_ph_status, sample.turb_status, sample.anode_ph_mv, sample.cathode_ph_mv
   ]);
   return [headings, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }
