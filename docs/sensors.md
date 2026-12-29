@@ -6,7 +6,6 @@
 | Cathode pH, SEN0161-V2 | GPIO10, ADC1 | Second board A directly to the pin |
 | Turbidity, TS-300B | GPIO11, ADC2 | Existing 10 kΩ series and 10 kΩ to ground, gain 2 |
 
-When replacing EC, disconnect the DFR0300 board and remove its 10 kΩ / 20 kΩ divider from GPIO10.
 Both pH channels expect board millivolts directly. Each SEN0161-V2 uses its own interface board with a common signal ground to the ESP32.
 
 ## Acquisition and storage
